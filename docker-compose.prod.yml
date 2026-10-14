@@ -1,0 +1,54 @@
+# Chạy trên VPS (thư mục ~/cupid). File .env trên server đặt COMPOSE_FILE=docker-compose.prod.yml
+# nên chỉ cần gõ `docker compose up -d --build` như bình thường.
+#
+# Tên project là "cupid" (theo tên thư mục) => volume cupid_caddy_data chứa chứng chỉ HTTPS được giữ lại.
+
+services:
+  # Cổng vào duy nhất từ internet: HTTPS rồi chuyển request cho api.
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on:
+      - api
+
+  api:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      DATABASE_URL: postgresql://cupid:${POSTGRES_PASSWORD}@db:5432/cupid?schema=public
+    depends_on:
+      db:
+        condition: service_healthy
+    mem_limit: 300m
+
+  # Không mở cổng ra ngoài: chỉ api trong cùng mạng Docker kết nối được.
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: cupid
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: cupid
+    # Thu nhỏ cấu hình cho máy ~842 MB RAM.
+    command: postgres -c shared_buffers=64MB -c max_connections=30 -c work_mem=4MB
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cupid -d cupid"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    mem_limit: 256m
+
+volumes:
+  caddy_data:
+  db_data:

@@ -1,0 +1,5 @@
+# Dùng trên VPS. Caddy tự xin và tự gia hạn chứng chỉ HTTPS cho tên miền này,
+# request HTTP tự được chuyển hướng sang HTTPS. WebSocket (Socket.IO) đi qua được luôn.
+cupid-nhom5.eastasia.cloudapp.azure.com {
+    reverse_proxy api:3000
+}

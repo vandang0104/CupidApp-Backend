@@ -1,0 +1,413 @@
+// Schema CSDL của CupidApp. Sơ đồ và giải thích: docs/ERD.md
+//
+// Quy ước:
+// - Khóa chính là UUID.
+// - Bảng lưu "cặp 2 người" (matches, friendships, conversations) luôn lưu
+//   userAId < userBId để mỗi cặp chỉ có đúng 1 dòng (ràng buộc unique).
+// - Tên bảng/cột trong DB dùng snake_case, trong code dùng camelCase.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ───────────── Enum ─────────────
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+}
+
+enum SwipeAction {
+  LIKE
+  PASS
+  SUPER_LIKE // P2
+}
+
+enum FriendshipStatus {
+  PENDING
+  ACCEPTED
+}
+
+enum MessageType {
+  TEXT // gồm cả emoji
+  IMAGE
+  AUDIO // P2
+  FILE // P2
+  STICKER // P2
+}
+
+enum NotificationType {
+  NEW_MATCH
+  FRIEND_REQUEST
+  FRIEND_ACCEPTED
+  POST_COMMENT
+  POST_REACTION
+}
+
+enum ReactionType {
+  LIKE
+  LOVE
+  HAHA
+  WOW
+  SAD
+  ANGRY
+}
+
+// ───────────── Auth ─────────────
+
+model User {
+  id           String    @id @default(uuid()) @db.Uuid
+  email        String    @unique
+  username     String    @unique // "tên tài khoản", dùng cho tìm kiếm
+  passwordHash String    @map("password_hash")
+  role         Role      @default(USER)
+  lastActiveAt DateTime? @map("last_active_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  profile       Profile?
+  preference    Preference?
+  photos        UserPhoto[]
+  interests     UserInterest[]
+  refreshTokens RefreshToken[]
+  passwordOtps  PasswordResetOtp[]
+  deviceTokens  DeviceToken[]
+
+  swipesMade     Swipe[] @relation("SwipeSwiper")
+  swipesReceived Swipe[] @relation("SwipeTarget")
+
+  matchesAsA   Match[] @relation("MatchUserA")
+  matchesAsB   Match[] @relation("MatchUserB")
+  matchesEnded Match[] @relation("MatchUnmatchedBy")
+
+  blocksMade     Block[] @relation("BlockBlocker")
+  blocksReceived Block[] @relation("BlockBlocked")
+
+  friendshipsAsA       Friendship[] @relation("FriendshipUserA")
+  friendshipsAsB       Friendship[] @relation("FriendshipUserB")
+  friendshipsRequested Friendship[] @relation("FriendshipRequester")
+
+  conversationsAsA Conversation[] @relation("ConversationUserA")
+  conversationsAsB Conversation[] @relation("ConversationUserB")
+  messagesSent     Message[]
+
+  notifications       Notification[] @relation("NotificationRecipient")
+  notificationsCaused Notification[] @relation("NotificationActor")
+
+  posts     Post[]
+  comments  Comment[]
+  reactions Reaction[]
+
+  @@map("users")
+}
+
+model RefreshToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  tokenHash String    @unique @map("token_hash") // chỉ lưu hash, không lưu token gốc
+  expiresAt DateTime  @map("expires_at")
+  revokedAt DateTime? @map("revoked_at") // logout / đổi mật khẩu thì set
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("refresh_tokens")
+}
+
+model PasswordResetOtp {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  codeHash  String    @map("code_hash")
+  attempts  Int       @default(0) // nhập sai quá N lần thì vô hiệu OTP
+  expiresAt DateTime  @map("expires_at")
+  usedAt    DateTime? @map("used_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("password_reset_otps")
+}
+
+// ───────────── Profile ─────────────
+
+// Tách khỏi users: user đăng ký xong mới tạo profile (bước 2),
+// và API profile không bao giờ chạm tới password_hash.
+model Profile {
+  userId            String    @id @map("user_id") @db.Uuid
+  displayName       String    @map("display_name")
+  birthDate         DateTime  @map("birth_date") @db.Date
+  gender            Gender
+  bio               String?
+  job               String?
+  school            String?
+  latitude          Float?
+  longitude         Float?
+  locationUpdatedAt DateTime? @map("location_updated_at")
+  updatedAt         DateTime  @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([gender, birthDate])
+  @@index([latitude, longitude])
+  @@map("profiles")
+}
+
+model Preference {
+  userId        String   @id @map("user_id") @db.Uuid
+  minAge        Int      @default(18) @map("min_age")
+  maxAge        Int      @default(40) @map("max_age")
+  interestedIn  Gender[] @map("interested_in") // muốn xem giới tính nào, có thể chọn nhiều
+  maxDistanceKm Int      @default(50) @map("max_distance_km")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("preferences")
+}
+
+model UserPhoto {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  url       String
+  publicId  String   @map("public_id") // id trên Cloudinary, cần để xóa ảnh
+  position  Int // thứ tự hiển thị, 0 = ảnh đại diện
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, position])
+  @@map("user_photos")
+}
+
+model Interest {
+  id   Int    @id @default(autoincrement())
+  name String @unique
+
+  users UserInterest[]
+
+  @@map("interests")
+}
+
+// Sở thích chung là đầu vào chính của điểm tương hợp.
+model UserInterest {
+  userId     String @map("user_id") @db.Uuid
+  interestId Int    @map("interest_id")
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  interest Interest @relation(fields: [interestId], references: [id], onDelete: Cascade)
+
+  @@id([userId, interestId])
+  @@index([interestId])
+  @@map("user_interests")
+}
+
+// ───────────── Swipe & Match ─────────────
+
+model Swipe {
+  id        String      @id @default(uuid()) @db.Uuid
+  swiperId  String      @map("swiper_id") @db.Uuid
+  targetId  String      @map("target_id") @db.Uuid
+  action    SwipeAction
+  createdAt DateTime    @default(now()) @map("created_at")
+
+  swiper User @relation("SwipeSwiper", fields: [swiperId], references: [id], onDelete: Cascade)
+  target User @relation("SwipeTarget", fields: [targetId], references: [id], onDelete: Cascade)
+
+  @@unique([swiperId, targetId]) // mỗi người chỉ swipe 1 người 1 lần
+  @@index([targetId, action]) // kiểm tra "người kia đã like mình chưa"
+  @@index([swiperId, createdAt]) // lịch sử swipe
+  @@map("swipes")
+}
+
+model Match {
+  id            String    @id @default(uuid()) @db.Uuid
+  userAId       String    @map("user_a_id") @db.Uuid // userAId < userBId
+  userBId       String    @map("user_b_id") @db.Uuid
+  createdAt     DateTime  @default(now()) @map("created_at")
+  unmatchedAt   DateTime? @map("unmatched_at") // null = còn match
+  unmatchedById String?   @map("unmatched_by_id") @db.Uuid
+
+  userA       User  @relation("MatchUserA", fields: [userAId], references: [id], onDelete: Cascade)
+  userB       User  @relation("MatchUserB", fields: [userBId], references: [id], onDelete: Cascade)
+  unmatchedBy User? @relation("MatchUnmatchedBy", fields: [unmatchedById], references: [id], onDelete: SetNull)
+
+  @@unique([userAId, userBId])
+  @@index([userBId])
+  @@map("matches")
+}
+
+model Block {
+  blockerId String   @map("blocker_id") @db.Uuid
+  blockedId String   @map("blocked_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at")
+
+  blocker User @relation("BlockBlocker", fields: [blockerId], references: [id], onDelete: Cascade)
+  blocked User @relation("BlockBlocked", fields: [blockedId], references: [id], onDelete: Cascade)
+
+  @@id([blockerId, blockedId])
+  @@index([blockedId])
+  @@map("blocks")
+}
+
+// ───────────── Kết bạn (P1) ─────────────
+
+model Friendship {
+  id          String           @id @default(uuid()) @db.Uuid
+  userAId     String           @map("user_a_id") @db.Uuid // userAId < userBId
+  userBId     String           @map("user_b_id") @db.Uuid
+  requesterId String           @map("requester_id") @db.Uuid // người gửi lời mời
+  status      FriendshipStatus @default(PENDING)
+  createdAt   DateTime         @default(now()) @map("created_at")
+  acceptedAt  DateTime?        @map("accepted_at")
+
+  userA     User @relation("FriendshipUserA", fields: [userAId], references: [id], onDelete: Cascade)
+  userB     User @relation("FriendshipUserB", fields: [userBId], references: [id], onDelete: Cascade)
+  requester User @relation("FriendshipRequester", fields: [requesterId], references: [id], onDelete: Cascade)
+
+  @@unique([userAId, userBId])
+  @@index([userBId])
+  @@map("friendships")
+}
+
+// ───────────── Chat ─────────────
+
+// Không gắn cứng vào match: quyền nhắn tin được kiểm tra lúc gửi
+// (đang match HOẶC đã là bạn, và không ai block ai).
+model Conversation {
+  id            String    @id @default(uuid()) @db.Uuid
+  userAId       String    @map("user_a_id") @db.Uuid // userAId < userBId
+  userBId       String    @map("user_b_id") @db.Uuid
+  lastMessageAt DateTime? @map("last_message_at") // sắp xếp danh sách chat
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  userA    User      @relation("ConversationUserA", fields: [userAId], references: [id], onDelete: Cascade)
+  userB    User      @relation("ConversationUserB", fields: [userBId], references: [id], onDelete: Cascade)
+  messages Message[]
+
+  @@unique([userAId, userBId])
+  @@index([userAId, lastMessageAt])
+  @@index([userBId, lastMessageAt])
+  @@map("conversations")
+}
+
+model Message {
+  id             String      @id @default(uuid()) @db.Uuid
+  conversationId String      @map("conversation_id") @db.Uuid
+  senderId       String      @map("sender_id") @db.Uuid
+  type           MessageType @default(TEXT)
+  content        String? // text; null nếu chỉ có ảnh/file
+  mediaUrl       String?     @map("media_url")
+  createdAt      DateTime    @default(now()) @map("created_at")
+  readAt         DateTime?   @map("read_at") // người nhận đã xem ("seen")
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender       User         @relation(fields: [senderId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt]) // phân trang tin nhắn
+  @@map("messages")
+}
+
+// ───────────── Thông báo ─────────────
+
+model DeviceToken {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  token     String   @unique // FCM token; đăng nhập user khác trên cùng máy thì chuyển chủ
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("device_tokens")
+}
+
+// Danh sách thông báo trong app. Tin nhắn mới chỉ push, không lưu ở đây
+// (chat đã có số tin chưa đọc riêng).
+model Notification {
+  id        String           @id @default(uuid()) @db.Uuid
+  userId    String           @map("user_id") @db.Uuid // người nhận
+  actorId   String?          @map("actor_id") @db.Uuid // người gây ra
+  type      NotificationType
+  data      Json? // id để mở đúng màn hình, vd { "matchId": "..." }
+  readAt    DateTime?        @map("read_at")
+  createdAt DateTime         @default(now()) @map("created_at")
+
+  user  User  @relation("NotificationRecipient", fields: [userId], references: [id], onDelete: Cascade)
+  actor User? @relation("NotificationActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@map("notifications")
+}
+
+// ───────────── Bài viết (P1) ─────────────
+
+model Post {
+  id        String   @id @default(uuid()) @db.Uuid
+  authorId  String   @map("author_id") @db.Uuid
+  content   String?
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  author    User        @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  images    PostImage[]
+  comments  Comment[]
+  reactions Reaction[]
+
+  @@index([authorId, createdAt])
+  @@map("posts")
+}
+
+model PostImage {
+  id       String @id @default(uuid()) @db.Uuid
+  postId   String @map("post_id") @db.Uuid
+  url      String
+  publicId String @map("public_id")
+  position Int
+
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@index([postId, position])
+  @@map("post_images")
+}
+
+model Comment {
+  id        String   @id @default(uuid()) @db.Uuid
+  postId    String   @map("post_id") @db.Uuid
+  authorId  String   @map("author_id") @db.Uuid
+  content   String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  post   Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+  author User @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([postId, createdAt])
+  @@map("comments")
+}
+
+// Mỗi người 1 cảm xúc / bài; đổi cảm xúc = update type.
+model Reaction {
+  postId    String       @map("post_id") @db.Uuid
+  userId    String       @map("user_id") @db.Uuid
+  type      ReactionType
+  createdAt DateTime     @default(now()) @map("created_at")
+
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([postId, userId])
+  @@map("reactions")
+}
