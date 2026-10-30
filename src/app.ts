@@ -1,15 +1,16 @@
+// Nạp đầu tiên: bật .openapi() và thông báo lỗi tiếng Việt cho mọi schema Zod.
+import "./lib/zod.js";
+
 import cors from "cors";
 import express from "express";
 import helmet from "helmet";
 import morgan from "morgan";
-import { z } from "zod";
+import swaggerUi from "swagger-ui-express";
 import { env } from "./config/env.js";
+import { generateOpenApiDocument } from "./lib/openapi.js";
 import { errorHandler, notFound } from "./middlewares/error-handler.js";
 import { healthRouter } from "./modules/health/health.routes.js";
 import { apiRouter } from "./routes.js";
-
-// Thông báo lỗi validate bằng tiếng Việt.
-z.config(z.locales.vi());
 
 export function createApp() {
   const app = express();
@@ -25,6 +26,13 @@ export function createApp() {
 
   app.use(healthRouter);
   app.use("/api/v1", apiRouter);
+
+  // Swagger UI: hợp đồng API cho Android, sinh từ chính các schema Zod dùng để validate.
+  const openApiDocument = generateOpenApiDocument();
+  app.get("/docs/openapi.json", (_req, res) => {
+    res.json(openApiDocument);
+  });
+  app.use("/docs", swaggerUi.serve, swaggerUi.setup(openApiDocument, { customSiteTitle: "CupidApp API" }));
 
   app.use(notFound);
   app.use(errorHandler);

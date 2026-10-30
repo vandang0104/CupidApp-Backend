@@ -46,15 +46,18 @@ Phía Android gọi API bằng Retrofit + OkHttp và `socket.io-client-java`. Em
 | URL gốc của API | `https://cupid-nhom5.eastasia.cloudapp.azure.com` |
 | SSH | `ssh -i C:\Users\makid\Downloads\cupid-vps_key.pem azureuser@20.2.68.206` |
 | Cổng mở | 22, 80, 443 |
-| Thư mục deploy | `~/cupid` (chứa `docker-compose.yml` và `Caddyfile`) |
+| Thư mục deploy | `~/cupid` = bản clone của repo GitHub (`git@github.com:vandang0104/CupidApp-Backend.git`) |
 
 Đã cài trên server: swap 2 GB (`/swapfile`, có trong `/etc/fstab`), Docker 29.9.0 + Docker Compose v5.6.0, user `azureuser` thuộc nhóm `docker`.
 
-**Trạng thái hiện tại của `~/cupid`:** chạy 2 container.
-- `caddy` (`caddy:2`): nhận cổng 80/443, HTTPS cho tên miền trên, chuyển request tới `api:80`.
-- `api` (`traefik/whoami`): **server giả để test hạ tầng**, cần thay bằng backend thật. Khi thay, nhớ sửa cổng trong `Caddyfile` cho khớp cổng backend lắng nghe.
+**Backend thật đã chạy trên VPS từ 14/10/2026** (thay `whoami`). `~/cupid` dùng `docker-compose.prod.yml` + `Caddyfile` trong repo, chạy 3 container, đều `restart: unless-stopped`:
+- `caddy` (`caddy:2`): cổng 80/443, HTTPS, chuyển request tới `api:3000`. Chứng chỉ nằm trong volume `cupid_caddy_data`; giữ tên thư mục `~/cupid` để không mất volume này.
+- `api` (build từ `Dockerfile`, giới hạn 300 MB): khi khởi động tự chạy `prisma migrate deploy` rồi mới chạy server. Dùng ~110 MB RAM.
+- `db` (`postgres:17-alpine`, giới hạn 256 MB, không mở cổng ra ngoài): dữ liệu trong volume `cupid_db_data`.
 
-Cả hai container có `restart: unless-stopped` nên tự chạy lại sau khi server khởi động.
+`~/cupid/.env` trên server (không có trong git, quyền 600) chứa `COMPOSE_FILE=docker-compose.prod.yml` và `POSTGRES_PASSWORD` sinh ngẫu nhiên; secret mới (JWT, Cloudinary, …) thêm vào đây. Server đọc repo bằng deploy key read-only `~/.ssh/cupid_deploy`. Bản `whoami` cũ để ở `~/cupid-whoami-old` (xóa được).
+
+**Deploy bản mới:** `ssh ...` → `cd ~/cupid && git pull && docker compose up -d --build` (build trên server mất ~3–4 phút) → `docker image prune -f` để dọn image cũ.
 
 **Lưu ý vận hành:**
 - VM bật **auto-shutdown mỗi đêm** để tiết kiệm credit và **không tự bật lại**. Nếu không SSH hay gọi API được, khả năng cao là máy đang tắt: nhờ người dùng vào Azure Portal bấm Start. Phải tắt auto-shutdown trong tuần báo cáo.
@@ -87,6 +90,22 @@ Cả hai container có `restart: unless-stopped` nên tự chạy lại sau khi 
 
 **Luật chat (chốt 14/10/2026):** chat được khi **đã match HOẶC là bạn bè**, và không ai block ai. Match dành cho người lạ tìm qua vuốt; bạn bè là người quen ngoài đời, tìm bằng UID/tên tài khoản. Bảng đặc tả cần sửa mục 5 (ChatAPI) từ "Chỉ chat được khi đã match" thành "Chat được khi đã match hoặc là bạn bè"; mục 2 giữ nguyên.
 
+## Đợt chấm đầu tiên (thầy giao, ghi nhận 30/10/2026)
+
+REST API chấm qua app di động, gồm: **Auth đầy đủ**, **Hồ sơ người dùng**, **nửa trên trang Home** (thẻ người được gợi ý + bộ lọc mặc định tạo lúc làm hồ sơ + bộ lọc nâng cao). **Chưa** cần API cho nút Bỏ qua / Thích.
+
+## Theo Figma (chốt 30/10/2026)
+
+Figma: `https://www.figma.com/design/BrpoUnpgqs9M3rz2KIgawR` (đọc bằng Figma MCP; tên lớp phần lớn là chữ giữ chỗ, phải xem screenshot).
+
+- **Đăng ký 3 bước:** email → OTP 6 số qua email (có "Gửi lại mã") → họ tên + mật khẩu → onboarding: ngày sinh (18+), giới tính (Nữ/Nam/Khác), thành phố (chọn từ danh sách), sở thích (tối đa 5, thêm được tag tự đặt).
+- **Ngày sinh + giới tính bắt buộc** (bỏ nút "Bỏ qua" ở 4.1, 4.2); thành phố + sở thích được bỏ qua.
+- **Username tự sinh** lúc đăng ký (vd `cupid_83920417`), sửa được sau.
+- **Đăng nhập Facebook để sau (P2).** Giờ chỉ email + mật khẩu.
+- **Luật mật khẩu** (theo màn 10.2a): ≥ 8 ký tự, có chữ hoa và chữ số; ký tự đặc biệt không bắt buộc. Áp dụng cho đăng ký, đặt lại, đổi mật khẩu.
+- **Bộ lọc (5.1):** độ tuổi 18–60, chiều cao 140–200 cm, khoảng cách 1–50 km, sở thích (tối đa 5). Home hiện chip "23–30 tuổi", "Trong 15 km".
+- **Figma còn thiếu, backend xử lý tạm:** hồ sơ chưa có ô chiều cao (backend có `heightCm`, không bắt buộc; người chưa nhập vẫn hiện khi lọc chiều cao); chưa có chỗ chọn giới tính muốn gặp (mặc định Nam↔Nữ, Khác thấy tất cả; API vẫn cho sửa).
+
 ## Timeline backend
 
 | Tuần | Ngày | Việc |
@@ -102,16 +121,17 @@ Cả hai container có `restart: unless-stopped` nên tự chạy lại sau khi 
 
 **Mốc:** 8/11 demo nội bộ luồng đăng ký → tạo profile → swipe → match · 15/11 xong toàn bộ P0 · 23/11 đóng băng tính năng.
 
-## Việc T1 còn lại (tính đến 14/10/2026)
+## Tiến độ (cập nhật 30/10/2026)
 
-- [x] VPS + Docker + tên miền + HTTPS, đã test từ ngoài internet và sau khi khởi động lại
-- [x] Thiết kế ERD (14/10): `prisma/schema.prisma` (đã `prisma validate` với Prisma 7.10) + `docs/ERD.md` (sơ đồ Mermaid, giải thích)
-- [ ] API contract trên Swagger: chi tiết cho Auth và Profile, các module còn lại liệt kê endpoint
-- [x] Dựng project Express + TypeScript + Prisma: chia thư mục theo module, cấu hình `.env`, xử lý lỗi chung, validate đầu vào (14/10)
-- [ ] `docker-compose.yml` chạy local: API + PostgreSQL (đã có service `db`; còn thiếu `Dockerfile` + service `api`)
-- [ ] Migration đầu tiên + seed vài user mẫu, endpoint `/health`, Swagger UI (đã có migration `init` và `/health`; còn seed + Swagger UI)
-- [ ] README hướng dẫn 2 bạn Android chạy backend trên máy họ
-- [ ] Thay container `whoami` trên VPS bằng backend thật
+- [x] VPS + Docker + tên miền + HTTPS; backend thật thay `whoami` (14/10)
+- [x] ERD + dựng project Express/TS/Prisma (14/10)
+- [x] **Đợt chấm đầu (30/10, mới chạy local, CHƯA deploy VPS):** Auth đầy đủ, Hồ sơ (gồm ảnh, sở thích, vị trí), danh mục thành phố/sở thích, bộ lọc + Khám phá. 20 endpoint, đã test trọn luồng bằng script.
+- [x] Swagger UI tại `/docs` (JSON: `/docs/openapi.json`), sinh từ schema Zod qua `@asteasolutions/zod-to-openapi`. Endpoint mới phải `registry.registerPath(...)` ngay cạnh route.
+- [x] Seed: thành phố + sở thích có sẵn nằm trong migration `reference_data` (tự có ở mọi môi trường); 24 người mẫu bằng `src/scripts/seed-demo.ts` (email `demoXX@cupid.dev`, mật khẩu `Cupid123`).
+- [ ] Cần người dùng tạo: tài khoản **Cloudinary** (`CLOUDINARY_URL`, upload ảnh trả 503 khi chưa có) và **Gmail App Password** cho SMTP (chưa có thì OTP in ra log; `OTP_DEBUG=true` trả mã trong response để test).
+- [ ] Deploy lên VPS: thêm `JWT_SECRET` (và `OTP_DEBUG`, `CLOUDINARY_URL`, SMTP) vào `~/cupid/.env`, rồi chạy seed demo trong container.
+- [ ] Service `api` trong `docker-compose.yml` local; README cho 2 bạn Android.
+- [ ] Chưa làm: Swipe/Like (nút Bỏ qua/Thích), match, chat, …
 
 ## Quy ước code
 
@@ -122,3 +142,6 @@ Cả hai container có `restart: unless-stopped` nên tự chạy lại sau khi 
 - Mọi lỗi trả về dạng `{ "error": { "code", "message", "details"? } }`.
 - API nằm dưới `/api/v1`, mỗi module là một thư mục trong `src/modules/<tên>/` và gắn vào `src/routes.ts`. `/health` nằm ở gốc.
 - Chạy local: `npm run db:up` (Postgres trong Docker) → `npm run dev` (cổng 3000). Đổi schema: `npm run db:migrate -- --name <tên>`.
+- Schema Zod import `z` từ `src/lib/zod.ts` (đã bật `.openapi()` và thông báo tiếng Việt), không import thẳng từ `"zod"`.
+- Route cần đăng nhập dùng middleware `requireAuth`; lấy id người dùng bằng `currentUserId(res)`.
+- Token: access = JWT 15 phút (`jose`); refresh = chuỗi ngẫu nhiên, DB lưu sha256, xoay vòng mỗi lần `/auth/refresh`. Mật khẩu hash bằng `bcryptjs`.

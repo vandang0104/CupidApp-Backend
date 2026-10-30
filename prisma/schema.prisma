@@ -28,6 +28,11 @@ enum Gender {
   OTHER
 }
 
+enum OtpPurpose {
+  REGISTER
+  RESET_PASSWORD
+}
+
 enum SwipeAction {
   LIKE
   PASS
@@ -81,8 +86,9 @@ model User {
   photos        UserPhoto[]
   interests     UserInterest[]
   refreshTokens RefreshToken[]
-  passwordOtps  PasswordResetOtp[]
   deviceTokens  DeviceToken[]
+
+  interestsCreated Interest[]
 
   swipesMade     Swipe[] @relation("SwipeSwiper")
   swipesReceived Swipe[] @relation("SwipeTarget")
@@ -126,56 +132,92 @@ model RefreshToken {
   @@map("refresh_tokens")
 }
 
-model PasswordResetOtp {
-  id        String    @id @default(uuid()) @db.Uuid
-  userId    String    @map("user_id") @db.Uuid
-  codeHash  String    @map("code_hash")
-  attempts  Int       @default(0) // nhập sai quá N lần thì vô hiệu OTP
-  expiresAt DateTime  @map("expires_at")
-  usedAt    DateTime? @map("used_at")
-  createdAt DateTime  @default(now()) @map("created_at")
+// OTP gửi qua email, dùng cho đăng ký (lúc này chưa có user) và quên mật khẩu.
+// Luồng: gửi mã -> nhập đúng thì set verified_at và trả token tạm -> bước cuối dùng token, set used_at.
+model EmailOtp {
+  id         String     @id @default(uuid()) @db.Uuid
+  email      String
+  purpose    OtpPurpose
+  codeHash   String     @map("code_hash")
+  attempts   Int        @default(0) // nhập sai quá N lần thì vô hiệu OTP
+  expiresAt  DateTime   @map("expires_at")
+  verifiedAt DateTime?  @map("verified_at")
+  usedAt     DateTime?  @map("used_at")
+  createdAt  DateTime   @default(now()) @map("created_at")
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@index([userId, createdAt])
-  @@map("password_reset_otps")
+  @@index([email, purpose, createdAt])
+  @@map("email_otps")
 }
 
 // ───────────── Profile ─────────────
 
-// Tách khỏi users: user đăng ký xong mới tạo profile (bước 2),
-// và API profile không bao giờ chạm tới password_hash.
+// Tách khỏi users để API profile không bao giờ chạm tới password_hash.
+// Tạo lúc đăng ký (đã có họ tên); ngày sinh + giới tính điền ở onboarding.
+// Hồ sơ "hoàn tất" khi đã có birth_date và gender; chưa hoàn tất thì không hiện trong Khám phá.
 model Profile {
   userId            String    @id @map("user_id") @db.Uuid
   displayName       String    @map("display_name")
-  birthDate         DateTime  @map("birth_date") @db.Date
-  gender            Gender
+  birthDate         DateTime? @map("birth_date") @db.Date
+  gender            Gender?
   bio               String?
-  job               String?
-  school            String?
+  heightCm          Int?      @map("height_cm")
+  cityId            Int?      @map("city_id")
+  // Toạ độ GPS (nếu người dùng cho phép). Không có thì tính khoảng cách theo toạ độ thành phố.
   latitude          Float?
   longitude         Float?
   locationUpdatedAt DateTime? @map("location_updated_at")
   updatedAt         DateTime  @updatedAt @map("updated_at")
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  city City? @relation(fields: [cityId], references: [id], onDelete: SetNull)
 
   @@index([gender, birthDate])
-  @@index([latitude, longitude])
+  @@index([cityId])
   @@map("profiles")
 }
 
+// Danh sách tỉnh/thành để chọn ở onboarding (4.3) và Chỉnh sửa hồ sơ.
+model City {
+  id        Int     @id @default(autoincrement())
+  name      String  @unique
+  latitude  Float
+  longitude Float
+  isPopular Boolean @default(false) @map("is_popular") // hiện ở mục "Gợi ý phổ biến"
+  sortOrder Int     @default(0) @map("sort_order")
+
+  profiles Profile[]
+
+  @@map("cities")
+}
+
+// Bộ lọc của Khám phá. Tạo mặc định khi hoàn tất onboarding, sửa ở màn Bộ lọc (5.1).
+// minHeightCm/maxHeightCm = null nghĩa là không lọc chiều cao.
 model Preference {
   userId        String   @id @map("user_id") @db.Uuid
   minAge        Int      @default(18) @map("min_age")
-  maxAge        Int      @default(40) @map("max_age")
+  maxAge        Int      @default(60) @map("max_age")
+  minHeightCm   Int?     @map("min_height_cm")
+  maxHeightCm   Int?     @map("max_height_cm")
   interestedIn  Gender[] @map("interested_in") // muốn xem giới tính nào, có thể chọn nhiều
-  maxDistanceKm Int      @default(50) @map("max_distance_km")
+  maxDistanceKm Int      @default(15) @map("max_distance_km")
   updatedAt     DateTime @updatedAt @map("updated_at")
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user      User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  interests PreferenceInterest[]
 
   @@map("preferences")
+}
+
+// Sở thích trong bộ lọc (tối đa 5): chỉ hiện người có ít nhất 1 sở thích trùng.
+model PreferenceInterest {
+  userId     String @map("user_id") @db.Uuid
+  interestId Int    @map("interest_id")
+
+  preference Preference @relation(fields: [userId], references: [userId], onDelete: Cascade)
+  interest   Interest   @relation(fields: [interestId], references: [id], onDelete: Cascade)
+
+  @@id([userId, interestId])
+  @@map("preference_interests")
 }
 
 model UserPhoto {
@@ -192,11 +234,18 @@ model UserPhoto {
   @@map("user_photos")
 }
 
+// Sở thích có sẵn (is_preset, hiện ở onboarding) hoặc tag người dùng tự tạo ("#leo núi").
 model Interest {
-  id   Int    @id @default(autoincrement())
-  name String @unique
+  id          Int      @id @default(autoincrement())
+  name        String   @unique
+  icon        String? // tên icon cho Android, vd "coffee"
+  isPreset    Boolean  @default(false) @map("is_preset")
+  createdById String?  @map("created_by_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at")
 
-  users UserInterest[]
+  createdBy User?                @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  users     UserInterest[]
+  filters   PreferenceInterest[]
 
   @@map("interests")
 }

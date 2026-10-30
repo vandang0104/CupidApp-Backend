@@ -13,8 +13,10 @@ erDiagram
     users ||--o{ user_photos : "có"
     users ||--o{ user_interests : ""
     interests ||--o{ user_interests : ""
+    cities ||--o{ profiles : "ở"
+    preferences ||--o{ preference_interests : "lọc theo"
+    interests ||--o{ preference_interests : ""
     users ||--o{ refresh_tokens : ""
-    users ||--o{ password_reset_otps : ""
     users ||--o{ device_tokens : ""
 
     users ||--o{ swipes : "swipe (swiper / target)"
@@ -46,18 +48,33 @@ erDiagram
     profiles {
         uuid user_id PK,FK
         string display_name
-        date birth_date
-        enum gender
+        date birth_date "null đến khi onboarding"
+        enum gender "null đến khi onboarding"
         string bio
+        int height_cm
+        int city_id FK
+        float latitude "GPS, có thể null"
+        float longitude
+    }
+    cities {
+        int id PK
+        string name UK
         float latitude
         float longitude
+        bool is_popular
     }
     preferences {
         uuid user_id PK,FK
         int min_age
         int max_age
+        int min_height_cm
+        int max_height_cm
         enum_array interested_in
         int max_distance_km
+    }
+    preference_interests {
+        uuid user_id PK,FK
+        int interest_id PK,FK
     }
     user_photos {
         uuid id PK
@@ -69,6 +86,9 @@ erDiagram
     interests {
         int id PK
         string name UK
+        string icon
+        bool is_preset
+        uuid created_by_id FK
     }
     user_interests {
         uuid user_id PK,FK
@@ -81,12 +101,14 @@ erDiagram
         datetime expires_at
         datetime revoked_at
     }
-    password_reset_otps {
+    email_otps {
         uuid id PK
-        uuid user_id FK
+        string email
+        enum purpose "REGISTER / RESET_PASSWORD"
         string code_hash
         int attempts
         datetime expires_at
+        datetime verified_at
         datetime used_at
     }
     device_tokens {
@@ -177,11 +199,12 @@ erDiagram
 |---|---|---|---|
 | Auth | `users` | P0 | Tài khoản: email, username, mật khẩu đã hash, role |
 | | `refresh_tokens` | P0 | Refresh token (lưu hash). Thu hồi khi logout hoặc đổi mật khẩu |
-| | `password_reset_otps` | P0 | OTP quên mật khẩu gửi qua email, có hạn dùng và giới hạn số lần nhập sai |
-| Profile | `profiles` | P0 | Thông tin hiển thị + vị trí. Quan hệ 1–1 với `users` |
-| | `preferences` | P0 | Bộ lọc: khoảng tuổi, giới tính muốn xem, khoảng cách tối đa |
-| | `user_photos` | P0 | Ảnh trên Cloudinary, `position = 0` là ảnh đại diện |
-| | `interests`, `user_interests` | P0 | Sở thích, dùng để tính điểm tương hợp |
+| | `email_otps` | P0 | OTP gửi qua email cho đăng ký (lúc đó chưa có user) và quên mật khẩu. Có hạn dùng, giới hạn nhập sai |
+| Profile | `profiles` | P0 | Thông tin hiển thị + vị trí. Quan hệ 1–1 với `users`, tạo lúc đăng ký |
+| | `cities` | P0 | 34 tỉnh/thành (+ Đà Lạt) kèm toạ độ, có sẵn qua migration |
+| | `preferences`, `preference_interests` | P0 | Bộ lọc Khám phá: tuổi, chiều cao, giới tính muốn gặp, khoảng cách, sở thích (≤ 5) |
+| | `user_photos` | P0 | Ảnh trên Cloudinary (≤ 6), `position = 0` là ảnh chính |
+| | `interests`, `user_interests` | P0 | Sở thích có sẵn (`is_preset`) hoặc tag người dùng tự tạo; người dùng chọn ≤ 5 |
 | Swipe & Match | `swipes` | P0 | Mỗi lần like / bỏ qua / super like. Cũng là lịch sử swipe |
 | | `matches` | P0 | Cặp đã match. Unmatch thì set `unmatched_at` |
 | | `blocks` | P0 | Ai block ai |
@@ -196,7 +219,11 @@ erDiagram
 
 **Khóa chính dùng UUID.** Id không đoán được nên không lộ số lượng user, và Android không phải đổi gì nếu sau này tách dữ liệu. Riêng `interests` dùng số tự tăng vì đây là danh mục cố định.
 
-**Tách `users` và `profiles`.** Đăng ký chỉ cần email + mật khẩu, profile tạo ở bước sau, nên user "chưa có profile" là trạng thái hợp lệ (không hiện trong gợi ý). Tách bảng cũng giúp các API profile không bao giờ đọc nhầm `password_hash`.
+**Tách `users` và `profiles`.** Các API profile không bao giờ đọc nhầm `password_hash`. Profile tạo ngay lúc đăng ký (đã có họ tên), còn `birth_date` và `gender` để trống tới khi onboarding. Hồ sơ "hoàn tất" khi có đủ hai trường này; chưa hoàn tất thì không hiện trong Khám phá. Lúc vừa hoàn tất, server tự tạo bộ lọc mặc định: tuổi ±5, trong 15 km, giới tính khác mình.
+
+**OTP theo email, không theo user.** Lúc đăng ký chưa có user nên `email_otps` lưu email + mục đích. Nhập đúng OTP thì set `verified_at` và trả một token tạm (JWT 15 phút); bước cuối (tạo tài khoản / đặt mật khẩu mới) phải gửi token này và set `used_at`, nên không bỏ qua được bước OTP và mỗi mã chỉ dùng một lần.
+
+**Vị trí:** thành phố chọn ở onboarding + toạ độ GPS nếu người dùng cho phép. Tính khoảng cách dùng GPS nếu có, không thì dùng toạ độ thành phố.
 
 **Cặp 2 người lưu theo thứ tự `user_a_id < user_b_id`.** Áp dụng cho `matches`, `friendships`, `conversations`. A–B và B–A được lưu thành cùng một dòng, nên ràng buộc unique chặn được trùng lặp ngay trong DB, kể cả khi 2 request tới cùng lúc. Code backend cần một hàm nhỏ `orderPair(a, b)` để sắp thứ tự trước khi đọc/ghi.
 
@@ -206,9 +233,10 @@ erDiagram
 - chính mình;
 - người đã có trong `swipes` của mình;
 - người có liên quan tới mình trong `blocks` (theo cả hai chiều);
-- người không khớp `preferences` của mình (tuổi tính từ `birth_date`, giới tính, khoảng cách Haversine từ `latitude/longitude`).
+- người có hồ sơ chưa hoàn tất;
+- người không khớp `preferences` của mình: giới tính, tuổi (tính từ `birth_date`), chiều cao (người chưa nhập chiều cao vẫn hiện), khoảng cách Haversine, sở thích (nếu bộ lọc có sở thích thì phải trùng ít nhất 1).
 
-Kết quả được sắp xếp theo điểm tương hợp. Điểm này tính lúc truy vấn, không lưu: số sở thích chung, độ gần, độ chênh tuổi.
+Kết quả được sắp xếp theo điểm tương hợp 0–100, tính lúc truy vấn, không lưu: 50 × tỉ lệ sở thích chung + 35 × độ gần + 15 × độ gần tuổi. Code: `src/modules/discover/discover.service.ts`.
 
 **Unmatch là soft delete** (`unmatched_at`). Lịch sử vẫn còn. Hai người không gặp lại nhau trong gợi ý vì `swipes` vẫn còn.
 

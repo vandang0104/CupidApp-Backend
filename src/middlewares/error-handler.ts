@@ -1,4 +1,5 @@
 import type { ErrorRequestHandler, RequestHandler } from "express";
+import multer from "multer";
 import { ZodError } from "zod";
 import { Prisma } from "../generated/prisma/client.js";
 import { HttpError } from "../lib/http-error.js";
@@ -29,6 +30,14 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
         })),
       },
     });
+    return;
+  }
+
+  // Lỗi upload file (multer), vd ảnh quá lớn.
+  if (err instanceof multer.MulterError) {
+    const code = err.code === "LIMIT_FILE_SIZE" ? "FILE_TOO_LARGE" : "UPLOAD_ERROR";
+    const message = err.code === "LIMIT_FILE_SIZE" ? "Ảnh quá lớn" : "Upload file không hợp lệ";
+    res.status(400).json({ error: { code, message } });
     return;
   }
 
