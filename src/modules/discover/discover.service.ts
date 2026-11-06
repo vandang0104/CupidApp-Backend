@@ -67,7 +67,8 @@ export async function discover(userId: string, limit: number, offset: number) {
              CASE WHEN interest_count = 0 THEN 0 ELSE 50.0 * common / interest_count END
              + CASE WHEN distance_km IS NULL THEN 0
                     ELSE 35.0 * greatest(0, 1 - distance_km / ${pref.maxDistanceKm}) END
-             + 15.0 * greatest(0, 1 - abs(age - my_age) / 10.0)
+             + 15.0 * greatest(0, 1 - abs(age - my_age)::numeric
+                 / greatest(1, ${pref.maxAge}::int - my_age, my_age - ${pref.minAge}::int))
            )::int AS compatibility
     FROM cand
     WHERE age BETWEEN ${pref.minAge} AND ${pref.maxAge}
