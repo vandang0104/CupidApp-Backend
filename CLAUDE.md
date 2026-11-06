@@ -57,7 +57,7 @@ Phía Android gọi API bằng Retrofit + OkHttp và `socket.io-client-java`. Em
 
 `~/cupid/.env` trên server (không có trong git, quyền 600, bản sao lưu `.env.bak`) chứa: `COMPOSE_FILE=docker-compose.prod.yml`, `POSTGRES_PASSWORD` (sinh trên VPS), `JWT_SECRET` (sinh trên VPS, khác máy dev), `OTP_DEBUG`, `CLOUDINARY_URL`, `SMTP_HOST/PORT/USER/PASS`, `MAIL_FROM` (chép từ `.env` máy dev qua SSH ngày 30/10). Service `api` nhận các biến này qua `env_file: .env`. Secret mới thêm vào đây rồi `docker compose up -d`. Server đọc repo bằng deploy key read-only `~/.ssh/cupid_deploy`. Bản `whoami` cũ để ở `~/cupid-whoami-old` (xóa được).
 
-**Deploy bản mới:** `ssh ...` → `cd ~/cupid && git pull && docker compose up -d --build` (build trên server mất 10–30 phút vì RAM ít, phải swap; 06/11 mất ~27 phút; trong lúc build API cũ vẫn chạy nhưng rất chậm, `/health` có lúc 14 giây. Nên chạy bằng `nohup` trên server để mất SSH không ảnh hưởng) → `docker image prune -f` để dọn image cũ.
+**Deploy bản mới:** `ssh ...` → `cd ~/cupid && git pull && docker compose up -d --build` (chỉ khi `package-lock.json` đổi mới phải cài lại thư viện, mất 10–30 phút vì RAM ít; build lại không đổi gì ~20 giây; sửa code hoặc thêm migration chưa đo trên VPS. Lúc build nặng API cũ vẫn chạy nhưng rất chậm, `/health` có lúc 14 giây; lúc thay container API ngừng khoảng 30–40 giây (Caddy trả 502). Nên chạy bằng `nohup` trên server để mất SSH không ảnh hưởng) → `docker image prune -f` để dọn image cũ (không làm mất cache build; đừng chạy `docker builder prune` vì lệnh đó xóa cache).
 
 **Lưu ý vận hành:**
 - VM bật **auto-shutdown mỗi đêm** để tiết kiệm credit và **không tự bật lại**. Nếu không SSH hay gọi API được, khả năng cao là máy đang tắt: nhờ người dùng vào Azure Portal bấm Start. Phải tắt auto-shutdown trong tuần báo cáo.
@@ -130,7 +130,7 @@ Figma: `https://www.figma.com/design/BrpoUnpgqs9M3rz2KIgawR` (đọc bằng Figm
 - [x] Swagger UI tại `/docs` (JSON: `/docs/openapi.json`), sinh từ schema Zod qua `@asteasolutions/zod-to-openapi`. Endpoint mới phải `registry.registerPath(...)` ngay cạnh route.
 - [x] Seed: thành phố + sở thích có sẵn nằm trong migration `reference_data` (tự có ở mọi môi trường); 24 người mẫu bằng `src/scripts/seed-demo.ts` (email `demoXX@cupid.dev`, mật khẩu `Cupid123`).
 - [x] Cloudinary (cloud `hle4nucd`) và Gmail SMTP (`24521974@gm.uit.edu.vn`, App Password) đã cấu hình ở `.env` local và VPS, đã test thật. **`OTP_DEBUG=true` trên VPS để Android test: phải đổi thành false trước khi demo cho thầy.**
-- [x] Dockerfile dùng được cache (06/11): ghim digest ảnh gốc, thư viện chỉ cài 1 lần ở giai đoạn `deps`. Chỉ khi `package-lock.json` đổi mới cài lại. Đã thử ở máy dev; **chưa deploy, chưa đo trên VPS**.
+- [x] Dockerfile dùng được cache (06/11): ghim digest ảnh gốc, thư viện chỉ cài 1 lần ở giai đoạn `deps`. Chỉ khi `package-lock.json` đổi mới cài lại. Đã deploy VPS 06/11 (commit `616a0e0`): 172 giây vì `npm ci` lấy được cache cũ, trước đó ~27 phút; image 762 MB. Chưa đo lần build có sửa code.
 - [ ] Service `api` trong `docker-compose.yml` local; README cho 2 bạn Android.
 - [ ] Chưa làm: Swipe/Like (nút Bỏ qua/Thích), match, chat, …
 

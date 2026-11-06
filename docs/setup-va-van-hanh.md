@@ -249,7 +249,8 @@ RUN npx prisma generate && npm run build
 FROM deps AS runtime                  # Lọc bỏ thư viện dev, tải engine của Prisma
 RUN npm prune --omit=dev --ignore-scripts && npm rebuild @prisma/engines
 ```
-- **Ghim digest (`@sha256:...`):** tag `node:24-alpine` tự đổi khi Docker Hub cập nhật, và mỗi lần đổi là mọi bước phải build lại từ đầu. Ngày 06/11 việc này (nhiều khả năng) làm deploy mất khoảng 27 phút. Muốn nâng Node thì đổi digest.
+- **Ghim digest (`@sha256:...`):** tag `node:24-alpine` tự đổi khi Docker Hub cập nhật, và mỗi lần đổi là mọi bước phải build lại từ đầu. Ngày 06/11 việc này (nhiều khả năng) làm deploy mất khoảng 27 phút. Muốn nâng Node thì đổi digest. Sau khi sửa, deploy lên VPS mất 172 giây; build lại không đổi gì 22 giây.
+- **Dọn dẹp:** `docker image prune -f` không làm mất cache build (đã thử trên VPS). Đừng chạy `docker builder prune`: lệnh đó xóa cache, lần sau lại phải cài thư viện từ đầu.
 - `DATABASE_URL` giả chỉ để `prisma.config.ts` không báo thiếu biến khi generate. Giai đoạn này không kết nối DB.
 - **`npm ci`** khác `npm install`: cài **đúng y** theo `package-lock.json`, không tự nâng phiên bản. Đây là lệnh nên dùng khi build và deploy.
 - Copy `package.json` **trước**, `src` **sau**: Docker lưu cache từng bước. Nếu chỉ sửa code mà không đổi thư viện, Docker dùng lại bước `npm ci` đã cache nên build nhanh hơn nhiều.
