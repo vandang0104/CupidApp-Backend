@@ -87,8 +87,6 @@ erDiagram
         int id PK
         string name UK
         string icon
-        bool is_preset
-        uuid created_by_id FK
     }
     user_interests {
         uuid user_id PK,FK
@@ -204,7 +202,7 @@ erDiagram
 | | `cities` | P0 | 34 tỉnh/thành (+ Đà Lạt) kèm toạ độ, có sẵn qua migration |
 | | `preferences`, `preference_interests` | P0 | Bộ lọc Khám phá: tuổi, chiều cao, giới tính muốn gặp, khoảng cách, sở thích (≤ 5) |
 | | `user_photos` | P0 | Ảnh trên Cloudinary (≤ 6), `position = 0` là ảnh chính |
-| | `interests`, `user_interests` | P0 | Sở thích có sẵn (`is_preset`) hoặc tag người dùng tự tạo; người dùng chọn ≤ 5 |
+| | `interests`, `user_interests` | P0 | Danh sách sở thích cố định (nạp bằng migration); người dùng chỉ tìm và chọn ≤ 5, không tạo mới |
 | Swipe & Match | `swipes` | P0 | Mỗi lần like / bỏ qua / super like. Cũng là lịch sử swipe |
 | | `matches` | P0 | Cặp đã match. Unmatch thì set `unmatched_at` |
 | | `blocks` | P0 | Ai block ai |

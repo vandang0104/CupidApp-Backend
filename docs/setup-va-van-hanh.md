@@ -434,6 +434,8 @@ printf "COMPOSE_FILE=docker-compose.prod.yml\nPOSTGRES_PASSWORD=%s\n" "$(openssl
 
 Mật khẩu này **chỉ tồn tại trên VPS**. Muốn xem thì `cat ~/cupid/.env`.
 
+> **Cập nhật 30/10:** khi deploy bản Auth, `.env` trên VPS được thêm các biến `JWT_SECRET` (sinh mới trên server), `OTP_DEBUG`, `CLOUDINARY_URL`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM`. Bảng đầy đủ và cách các biến này đi vào code: xem mục 9.5.
+
 ```bash
 docker compose up -d --build
 ```
@@ -488,11 +490,30 @@ docker compose up -d           # dùng khi SỬA .env hoặc file compose: tạo
 ```
 > Sửa `.env` xong mà chỉ `restart` thì container **vẫn dùng giá trị cũ**. Phải `up -d`.
 
-### 9.5. Thêm secret mới (JWT, Cloudinary, email, …)
+### 9.5. File `.env` trên VPS và cách thêm secret
 
+`~/cupid/.env` hiện có (tính đến 30/10/2026):
+
+| Biến | Dùng cho | Nguồn |
+|---|---|---|
+| `COMPOSE_FILE` | Compose tự dùng `docker-compose.prod.yml` | Tạo 14/10 |
+| `POSTGRES_PASSWORD` | Mật khẩu database | Sinh ngẫu nhiên trên VPS, 14/10 |
+| `JWT_SECRET` | Ký token đăng nhập | Sinh ngẫu nhiên trên VPS, 30/10 (khác máy dev) |
+| `OTP_DEBUG` | `true` = trả mã OTP trong response để test. **Đổi thành `false` trước khi demo** | 30/10 |
+| `CLOUDINARY_URL` | Upload ảnh | Chép từ `.env` máy dev qua SSH, 30/10 |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` | Gửi email OTP qua Gmail `24521974@gm.uit.edu.vn` | Chép từ `.env` máy dev qua SSH, 30/10 |
+
+**Từ file `.env` tới code:** dòng `env_file: .env` của service `api` trong `docker-compose.prod.yml` truyền mọi biến trong file vào container thành biến môi trường. Code đọc chúng qua `src/config/env.ts`. Code không chứa giá trị bí mật nào: máy nào có `.env` nào thì dùng giá trị đó.
+
+Xem danh sách biến (ẩn giá trị):
 ```bash
-nano ~/cupid/.env      # thêm dòng TEN_BIEN=gia_tri, Ctrl+O lưu, Ctrl+X thoát
-docker compose up -d
+sed 's/=.*/=***/' ~/cupid/.env
+```
+
+Thêm hoặc sửa một secret:
+```bash
+nano ~/cupid/.env      # thêm/sửa dòng TEN_BIEN=gia_tri, Ctrl+O lưu, Ctrl+X thoát
+docker compose up -d   # tạo lại container để đọc giá trị mới
 ```
 Nhớ thêm tên biến (không có giá trị thật) vào `.env.example` trong repo để người khác biết.
 
