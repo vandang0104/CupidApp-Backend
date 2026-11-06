@@ -57,7 +57,7 @@ Phía Android gọi API bằng Retrofit + OkHttp và `socket.io-client-java`. Em
 
 `~/cupid/.env` trên server (không có trong git, quyền 600, bản sao lưu `.env.bak`) chứa: `COMPOSE_FILE=docker-compose.prod.yml`, `POSTGRES_PASSWORD` (sinh trên VPS), `JWT_SECRET` (sinh trên VPS, khác máy dev), `OTP_DEBUG`, `CLOUDINARY_URL`, `SMTP_HOST/PORT/USER/PASS`, `MAIL_FROM` (chép từ `.env` máy dev qua SSH ngày 30/10). Service `api` nhận các biến này qua `env_file: .env`. Secret mới thêm vào đây rồi `docker compose up -d`. Server đọc repo bằng deploy key read-only `~/.ssh/cupid_deploy`. Bản `whoami` cũ để ở `~/cupid-whoami-old` (xóa được).
 
-**Deploy bản mới:** `ssh ...` → `cd ~/cupid && git pull && docker compose up -d --build` (build trên server mất ~10 phút vì RAM ít, phải dùng swap) → `docker image prune -f` để dọn image cũ.
+**Deploy bản mới:** `ssh ...` → `cd ~/cupid && git pull && docker compose up -d --build` (build trên server mất 10–30 phút vì RAM ít, phải swap; 06/11 mất ~27 phút; trong lúc build API cũ vẫn chạy nhưng rất chậm, `/health` có lúc 14 giây. Nên chạy bằng `nohup` trên server để mất SSH không ảnh hưởng) → `docker image prune -f` để dọn image cũ.
 
 **Lưu ý vận hành:**
 - VM bật **auto-shutdown mỗi đêm** để tiết kiệm credit và **không tự bật lại**. Nếu không SSH hay gọi API được, khả năng cao là máy đang tắt: nhờ người dùng vào Azure Portal bấm Start. Phải tắt auto-shutdown trong tuần báo cáo.
@@ -100,7 +100,7 @@ Figma: `https://www.figma.com/design/BrpoUnpgqs9M3rz2KIgawR` (đọc bằng Figm
 
 - **Đăng ký 3 bước:** email → OTP 6 số qua email (có "Gửi lại mã") → họ tên + mật khẩu → onboarding: ngày sinh (18+), giới tính (Nữ/Nam/Khác), thành phố (chọn từ danh sách), sở thích (tối đa 5).
 - **Ngày sinh + giới tính bắt buộc** (bỏ nút "Bỏ qua" ở 4.1, 4.2); thành phố + sở thích được bỏ qua.
-- **Sở thích là danh sách cố định (chốt 06/11/2026):** người dùng chỉ tìm và chọn từ danh sách có sẵn (75 mục, nạp bằng migration), không tạo tag mới. Figma 4.4a/5.1a và app Android còn ghi "Tag chưa có sẽ được tạo mới", cần sửa theo.
+- **Sở thích là danh sách cố định (chốt 06/11/2026):** người dùng chỉ tìm và chọn từ danh sách có sẵn (75 mục, nạp bằng migration), không tạo tag mới. Đã deploy VPS 06/11. App Android đang gắn cứng 75 tên trong `arrays.xml` và tìm ngay trong app (bỏ dấu, bỏ `#`); khi nối API phải lấy id từ `GET /interests?limit=100`, không gắn cứng id vì id khác nhau giữa các database. File Figma gốc `Brpo…` còn ghi "Tag chưa có sẽ được tạo mới", cần sửa.
 - **Username tự sinh** lúc đăng ký (vd `cupid_83920417`), sửa được sau.
 - **Đăng nhập Facebook để sau (P2).** Giờ chỉ email + mật khẩu.
 - **Luật mật khẩu** (theo màn 10.2a): ≥ 8 ký tự, có chữ hoa và chữ số; ký tự đặc biệt không bắt buộc. Áp dụng cho đăng ký, đặt lại, đổi mật khẩu.
@@ -130,6 +130,7 @@ Figma: `https://www.figma.com/design/BrpoUnpgqs9M3rz2KIgawR` (đọc bằng Figm
 - [x] Swagger UI tại `/docs` (JSON: `/docs/openapi.json`), sinh từ schema Zod qua `@asteasolutions/zod-to-openapi`. Endpoint mới phải `registry.registerPath(...)` ngay cạnh route.
 - [x] Seed: thành phố + sở thích có sẵn nằm trong migration `reference_data` (tự có ở mọi môi trường); 24 người mẫu bằng `src/scripts/seed-demo.ts` (email `demoXX@cupid.dev`, mật khẩu `Cupid123`).
 - [x] Cloudinary (cloud `hle4nucd`) và Gmail SMTP (`24521974@gm.uit.edu.vn`, App Password) đã cấu hình ở `.env` local và VPS, đã test thật. **`OTP_DEBUG=true` trên VPS để Android test: phải đổi thành false trước khi demo cho thầy.**
+- [x] Dockerfile dùng được cache (06/11): ghim digest ảnh gốc, thư viện chỉ cài 1 lần ở giai đoạn `deps`. Chỉ khi `package-lock.json` đổi mới cài lại. Đã thử ở máy dev; **chưa deploy, chưa đo trên VPS**.
 - [ ] Service `api` trong `docker-compose.yml` local; README cho 2 bạn Android.
 - [ ] Chưa làm: Swipe/Like (nút Bỏ qua/Thích), match, chat, …
 

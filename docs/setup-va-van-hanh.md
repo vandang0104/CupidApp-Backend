@@ -230,29 +230,37 @@ Tắt server bằng **Ctrl + C** trong terminal đang chạy nó.
 
 **Image là gì:** bản đóng gói chứa hệ điều hành tối giản, Node.js, thư viện và code đã build. **Container** là một lần chạy image đó. Server chỉ cần Docker, không cần cài Node.
 
-Dockerfile chia **2 giai đoạn (multi-stage)**:
+Dockerfile chia **nhiều giai đoạn (multi-stage)**. Thư viện chỉ cài một lần ở `deps`, các giai đoạn sau dùng lại:
 
 ```dockerfile
-FROM node:24-alpine AS build          # Giai đoạn 1: có đủ công cụ để build
+FROM node:24-alpine@sha256:a34ab6d7... AS base   # Ghim đúng 1 bản ảnh gốc
+
+FROM base AS deps                     # Cài thư viện, cả thư viện dev (cần TypeScript)
 ENV DATABASE_URL=postgresql://build:build@localhost:5432/build
 COPY package.json package-lock.json ./
-RUN npm ci --ignore-scripts           # cài cả thư viện dev (cần TypeScript)
+RUN npm ci --ignore-scripts
+
+FROM deps AS build                    # Biên dịch TypeScript
 COPY prisma.config.ts tsconfig.json ./
 COPY prisma ./prisma
 COPY src ./src
 RUN npx prisma generate && npm run build
+
+FROM deps AS runtime                  # Lọc bỏ thư viện dev, tải engine của Prisma
+RUN npm prune --omit=dev --ignore-scripts && npm rebuild @prisma/engines
 ```
+- **Ghim digest (`@sha256:...`):** tag `node:24-alpine` tự đổi khi Docker Hub cập nhật, và mỗi lần đổi là mọi bước phải build lại từ đầu. Ngày 06/11 việc này (nhiều khả năng) làm deploy mất khoảng 27 phút. Muốn nâng Node thì đổi digest.
 - `DATABASE_URL` giả chỉ để `prisma.config.ts` không báo thiếu biến khi generate. Giai đoạn này không kết nối DB.
 - **`npm ci`** khác `npm install`: cài **đúng y** theo `package-lock.json`, không tự nâng phiên bản. Đây là lệnh nên dùng khi build và deploy.
 - Copy `package.json` **trước**, `src` **sau**: Docker lưu cache từng bước. Nếu chỉ sửa code mà không đổi thư viện, Docker dùng lại bước `npm ci` đã cache nên build nhanh hơn nhiều.
 
 ```dockerfile
-FROM node:24-alpine                   # Giai đoạn 2: image cuối, chỉ thứ cần để chạy
+FROM base                             # Image cuối, chỉ thứ cần để chạy
 ENV NODE_ENV=production
 COPY package.json package-lock.json prisma.config.ts ./
 COPY prisma ./prisma
-RUN DATABASE_URL=... npm ci --omit=dev && rm -rf src && npm cache clean --force
-COPY --from=build /app/dist ./dist    # chỉ lấy code đã build từ giai đoạn 1
+COPY --from=runtime /app/node_modules ./node_modules   # thư viện đã lọc
+COPY --from=build /app/dist ./dist    # code đã build
 USER node                             # không chạy bằng root
 CMD ["sh", "-c", "npx prisma migrate deploy && node dist/server.js"]
 ```
@@ -260,7 +268,7 @@ CMD ["sh", "-c", "npx prisma migrate deploy && node dist/server.js"]
 - `USER node`: nếu backend có lỗ hổng, kẻ tấn công cũng không có quyền root trong container.
 - `CMD`: mỗi lần container khởi động, **tự áp migration mới** rồi mới chạy server. Deploy bản có migration mới không cần làm thêm bước nào.
 
-**Bài học từ lỗi gặp phải:** bản đầu dùng `npm ci --omit=dev --ignore-scripts` ở giai đoạn 2 và container chết ngay với lỗi `Can't write to /app/node_modules/@prisma/engines`. Nguyên nhân: Prisma cần chạy script cài đặt để tải "engine" (chương trình chạy migrate). `--ignore-scripts` đã chặn script đó. Đến lúc chạy, container dùng user `node` không có quyền ghi nên không tải bù được. Cách sửa: bỏ `--ignore-scripts` ở giai đoạn 2.
+**Bài học từ lỗi gặp phải:** bản đầu dùng `npm ci --omit=dev --ignore-scripts` ở giai đoạn 2 và container chết ngay với lỗi `Can't write to /app/node_modules/@prisma/engines`. Nguyên nhân: Prisma cần chạy script cài đặt để tải "engine" (chương trình chạy migrate). `--ignore-scripts` đã chặn script đó. Đến lúc chạy, container dùng user `node` không có quyền ghi nên không tải bù được. Cách sửa hiện tại: giai đoạn `runtime` chạy riêng `npm rebuild @prisma/engines` để tải engine ngay lúc build.
 
 ### 5.2. `.dockerignore`
 
