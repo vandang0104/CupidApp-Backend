@@ -77,7 +77,7 @@ registry.registerPath({
   tags,
   security,
   summary: "Đặt sở thích của tôi (4.4 và 10.1), tối đa 5",
-  description: "Thay toàn bộ danh sách. Tag tự đặt: tạo trước bằng POST /interests rồi dùng id trả về.",
+  description: "Thay toàn bộ danh sách. id lấy từ GET /interests.",
   request: body(SetInterestsBody),
   responses: { 200: json(MeResponse), ...errors({ ...authErrors, 400: "VALIDATION_ERROR, INTEREST_NOT_FOUND" }) },
 });
