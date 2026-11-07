@@ -175,7 +175,7 @@ export const requireAuth = async (req, res, next) => {
 };
 ```
 
-- Thiếu header thì trả 401 `UNAUTHORIZED`. Token hết hạn thì 401 `TOKEN_EXPIRED`. Token sai thì 401 `INVALID_TOKEN`.
+- Thiếu header thì trả 401 `UNAUTHORIZED`. Token hết hạn thì 401 `TOKEN_EXPIRED`. Token sai, hoặc token còn hạn nhưng tài khoản đã bị xóa, thì 401 `INVALID_TOKEN`.
 - Token hợp lệ thì lưu id người dùng vào `res.locals.userId`. Route lấy ra bằng `currentUserId(res)`.
 - **Người dùng không bao giờ gửi `userId` lên.** Server lấy id từ token đã ký, nên không ai sửa được hồ sơ của người khác bằng cách đổi id trong request.
 
@@ -501,7 +501,7 @@ Trọng số là lựa chọn của nhóm. Muốn đổi chỉ cần sửa 3 h�
 | 400 | `FILE_REQUIRED`, `FILE_TOO_LARGE`, `INVALID_FILE_TYPE`, `PHOTO_LIMIT`, `UPLOAD_ERROR` | Upload ảnh |
 | 401 | `UNAUTHORIZED` | Thiếu header `Authorization` |
 | 401 | `TOKEN_EXPIRED` | Access token hết hạn → gọi `/auth/refresh` |
-| 401 | `INVALID_TOKEN` | Token sai |
+| 401 | `INVALID_TOKEN` | Token sai, hoặc tài khoản của token đã bị xóa |
 | 401 | `INVALID_CREDENTIALS` | Sai email hoặc mật khẩu |
 | 401 | `INVALID_REFRESH_TOKEN` | Refresh token hết hạn/đã dùng → đăng nhập lại |
 | 404 | `EMAIL_NOT_FOUND` | Quên mật khẩu với email chưa đăng ký |
