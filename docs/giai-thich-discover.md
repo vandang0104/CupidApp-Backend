@@ -238,16 +238,17 @@ Giới tính của ứng viên phải nằm trong danh sách tôi muốn gặp. 
 - Mẹo ngầm: người **chưa có giới tính** (`gender = NULL`) cũng bị loại ở đây, vì `NULL = ANY(...)` cho ra `NULL`, mà `WHERE` chỉ giữ những dòng `TRUE`. Như vậy hai dòng này loại hết người chưa xong hồ sơ.
 
 ```sql
-  AND (${pref.minHeightCm}::int IS NULL OR p.height_cm IS NULL OR p.height_cm >= ${pref.minHeightCm}::int)
-  AND (${pref.maxHeightCm}::int IS NULL OR p.height_cm IS NULL OR p.height_cm <= ${pref.maxHeightCm}::int)
+  AND (${pref.minHeightCm}::int IS NULL OR p.height_cm >= ${pref.minHeightCm}::int)
+  AND (${pref.maxHeightCm}::int IS NULL OR p.height_cm <= ${pref.maxHeightCm}::int)
 ```
-Lọc chiều cao, mỗi dòng là một chuỗi `OR` gồm 3 vế. Chỉ cần **một** vế đúng là qua:
+Lọc chiều cao, mỗi dòng là một chuỗi `OR` gồm 2 vế. Chỉ cần **một** vế đúng là qua:
 
 | Vế | Đúng khi | Ý nghĩa |
 |---|---|---|
 | `minHeightCm IS NULL` | Tôi **không đặt** chiều cao tối thiểu | Không lọc |
-| `p.height_cm IS NULL` | Ứng viên **chưa nhập** chiều cao | Vẫn cho qua (Figma chưa có ô chiều cao, nên không thể phạt người chưa nhập) |
 | `p.height_cm >= minHeightCm` | Ứng viên đủ cao | Qua |
+
+Ứng viên **chưa nhập** chiều cao (bỏ qua màn 4.5) có `height_cm = NULL`. So sánh `NULL >= 155` cho ra `NULL`, mà `WHERE` chỉ giữ dòng `TRUE`, nên người này bị loại khi tôi có đặt chiều cao, và vẫn hiện khi tôi không đặt. Android gửi `null` cả hai đầu khi để nguyên khoảng 140–200, nên người chưa từng chỉnh thanh chiều cao không bị mất ai.
 
 `::int` cần có vì khi tham số là `null`, PostgreSQL không đoán được kiểu của nó, nên phải nói rõ "đây là số nguyên".
 
@@ -656,7 +657,7 @@ discover(tôi, limit, offset):
 
   ứng_viên ← mọi hồ sơ, TRỪ:
       chính tôi, người chưa có ngày sinh, người sai giới tính tôi muốn gặp,
-      người ngoài chiều cao (nếu người đó có nhập chiều cao),
+      người ngoài chiều cao hoặc chưa nhập chiều cao (nếu tôi có đặt lọc chiều cao),
       người không có sở thích nào trong bộ lọc (nếu bộ lọc có chọn sở thích),
       người tôi đã vuốt, người có chặn với tôi (2 chiều)
 

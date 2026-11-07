@@ -232,7 +232,7 @@ erDiagram
 - người đã có trong `swipes` của mình;
 - người có liên quan tới mình trong `blocks` (theo cả hai chiều);
 - người có hồ sơ chưa hoàn tất;
-- người không khớp `preferences` của mình: giới tính, tuổi (tính từ `birth_date`), chiều cao (người chưa nhập chiều cao vẫn hiện), khoảng cách Haversine, sở thích (nếu bộ lọc có sở thích thì phải trùng ít nhất 1).
+- người không khớp `preferences` của mình: giới tính, tuổi (tính từ `birth_date`), chiều cao (có lọc thì người chưa nhập chiều cao không hiện), khoảng cách Haversine, sở thích (nếu bộ lọc có sở thích thì phải trùng ít nhất 1).
 
 Kết quả được sắp xếp theo điểm tương hợp 0–100, tính lúc truy vấn, không lưu: 50 × tỉ lệ sở thích chung + 35 × độ gần + 15 × độ gần tuổi. Code: `src/modules/discover/discover.service.ts`.
 

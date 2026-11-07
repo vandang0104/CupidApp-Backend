@@ -56,9 +56,9 @@ registry.registerPath({
   path: "/me",
   tags,
   security,
-  summary: "Sửa hồ sơ: dùng cho onboarding (4.1 ngày sinh, 4.2 giới tính, 4.3 thành phố) và Chỉnh sửa hồ sơ (10.1)",
+  summary: "Sửa hồ sơ: dùng cho onboarding (4.1 ngày sinh, 4.2 giới tính, 4.3 thành phố, 4.5 chiều cao) và Chỉnh sửa hồ sơ (10.1)",
   description:
-    "Chỉ gửi trường muốn đổi, vd onboarding 4.1 gửi `{ \"birthDate\": \"2004-06-12\" }`. " +
+    "Chỉ gửi trường muốn đổi, vd onboarding 4.1 gửi `{ \"birthDate\": \"2004-06-12\" }`, 4.5 gửi `{ \"heightCm\": 170 }`. " +
     "Khi hồ sơ lần đầu có đủ ngày sinh + giới tính, server tự tạo bộ lọc mặc định (tuổi ±5, 15 km).",
   request: body(UpdateProfileBody),
   responses: {

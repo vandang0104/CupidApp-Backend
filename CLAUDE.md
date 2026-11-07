@@ -98,14 +98,15 @@ REST API chấm qua app di động, gồm: **Auth đầy đủ**, **Hồ sơ ng�
 
 Figma: `https://www.figma.com/design/BrpoUnpgqs9M3rz2KIgawR` (đọc bằng Figma MCP; tên lớp phần lớn là chữ giữ chỗ, phải xem screenshot).
 
-- **Đăng ký 3 bước:** email → OTP 6 số qua email (có "Gửi lại mã") → họ tên + mật khẩu → onboarding: ngày sinh (18+), giới tính (Nữ/Nam/Khác), thành phố (chọn từ danh sách), sở thích (tối đa 5).
-- **Ngày sinh + giới tính bắt buộc** (bỏ nút "Bỏ qua" ở 4.1, 4.2); thành phố + sở thích được bỏ qua.
+- **Đăng ký 3 bước:** email → OTP 6 số qua email (có "Gửi lại mã") → họ tên + mật khẩu → onboarding: ngày sinh (18+), giới tính (Nữ/Nam/Khác), thành phố (chọn từ danh sách), sở thích (tối đa 5), chiều cao (màn 4.5, thêm 07/11; nút "Hoàn tất" giờ nằm ở màn này, 4.4 là "Tiếp tục").
+- **Ngày sinh + giới tính bắt buộc** (bỏ nút "Bỏ qua" ở 4.1, 4.2); thành phố + sở thích + chiều cao được bỏ qua. `onboardingCompleted` vẫn chỉ xét ngày sinh + giới tính.
 - **Sở thích là danh sách cố định (chốt 06/11/2026):** người dùng chỉ tìm và chọn từ danh sách có sẵn (75 mục, nạp bằng migration), không tạo tag mới. Đã deploy VPS 06/11. App Android đang gắn cứng 75 tên trong `arrays.xml` và tìm ngay trong app (bỏ dấu, bỏ `#`); khi nối API phải lấy id từ `GET /interests?limit=100`, không gắn cứng id vì id khác nhau giữa các database. File Figma gốc `Brpo…` còn ghi "Tag chưa có sẽ được tạo mới", cần sửa.
 - **Username tự sinh** lúc đăng ký (vd `cupid_83920417`), sửa được sau.
 - **Đăng nhập Facebook để sau (P2).** Giờ chỉ email + mật khẩu.
 - **Luật mật khẩu** (theo màn 10.2a): ≥ 8 ký tự, có chữ hoa và chữ số; ký tự đặc biệt không bắt buộc. Áp dụng cho đăng ký, đặt lại, đổi mật khẩu.
 - **Bộ lọc (5.1):** độ tuổi 18–60, chiều cao 140–200 cm, khoảng cách 1–50 km, sở thích (tối đa 5). Home hiện chip "23–30 tuổi", "Trong 15 km".
-- **Figma còn thiếu, backend xử lý tạm:** hồ sơ chưa có ô chiều cao (backend có `heightCm`, không bắt buộc; người chưa nhập vẫn hiện khi lọc chiều cao); chưa có chỗ chọn giới tính muốn gặp (mặc định Nam↔Nữ, Khác thấy tất cả; API vẫn cho sửa).
+- **Chiều cao (chốt 07/11/2026):** `heightCm` và bộ lọc chiều cao chỉ nhận 140–200 cm, khớp wheel màn 4.5 (mặc định 170) và thanh lọc 5.1. Không bắt buộc. Có lọc chiều cao thì người chưa nhập **không hiện**; không lọc thì vẫn hiện. Android gửi `null` khi để cả khoảng 140–200. Việc phía Android ở `docs/android-man-4.5-chieu-cao.md`. Figma 10.1 chưa có ô chiều cao dù màn 4.5 ghi "thay đổi sau trong Chỉnh sửa hồ sơ".
+- **Figma còn thiếu, backend xử lý tạm:** chưa có chỗ chọn giới tính muốn gặp (mặc định Nam↔Nữ, Khác thấy tất cả; API vẫn cho sửa).
 
 ## Timeline backend
 

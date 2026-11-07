@@ -344,12 +344,12 @@ Router gắn tại `/api/v1/me`. Dòng `meRouter.use(requireAuth)` bắt đăng 
 `birthDate` trả về dạng chuỗi `"YYYY-MM-DD"`, không phải giờ đầy đủ, để không lệch ngày vì múi giờ.
 
 **`PATCH /me` → `updateProfile`:** một endpoint dùng cho cả onboarding lẫn màn Chỉnh sửa hồ sơ.
-- Schema `UpdateProfileBody` có `.partial()`: mọi trường đều không bắt buộc, **chỉ gửi trường muốn đổi**. Ví dụ màn 4.1 gửi `{ "birthDate": "2004-06-12" }`, màn 4.2 gửi `{ "gender": "FEMALE" }`.
+- Schema `UpdateProfileBody` có `.partial()`: mọi trường đều không bắt buộc, **chỉ gửi trường muốn đổi**. Ví dụ màn 4.1 gửi `{ "birthDate": "2004-06-12" }`, màn 4.2 gửi `{ "gender": "FEMALE" }`, màn 4.5 gửi `{ "heightCm": 170 }` (bấm "Bỏ qua" thì không gọi API).
 - Kiểm tra từng trường:
   - Tuổi ≥ 18 (đã tính chính xác tới ngày sinh nhật).
   - Username đúng định dạng và chưa ai dùng (409 `USERNAME_TAKEN`).
   - `cityId` phải tồn tại (400 `CITY_NOT_FOUND`).
-  - Chiều cao trong khoảng 100–250 cm.
+  - Chiều cao trong khoảng 140–200 cm, khớp wheel màn 4.5 và thanh lọc 5.1.
 - Trường không bắt buộc (bio, chiều cao, thành phố) gửi `null` để xóa.
 - **Khi hồ sơ vừa có đủ ngày sinh và giới tính** thì gọi `ensureDefaultPreferences`, xem mục 6.4.
 
@@ -436,7 +436,7 @@ và loại bỏ:
 |---|---|
 | `p.user_id <> me` | Không gợi ý chính mình |
 | `birth_date IS NOT NULL` + giới tính khớp | Hồ sơ đã hoàn tất và đúng giới tính muốn gặp (`= ANY(interestedIn)`) |
-| điều kiện chiều cao | Bộ lọc không có chiều cao, **hoặc** người đó chưa nhập chiều cao, **hoặc** nằm trong khoảng |
+| điều kiện chiều cao | Bộ lọc không có chiều cao, **hoặc** người đó nằm trong khoảng. Có lọc thì người chưa nhập chiều cao không hiện |
 | điều kiện sở thích | Bộ lọc không có sở thích, **hoặc** người đó có ít nhất 1 sở thích trong bộ lọc |
 | `NOT EXISTS swipes` | Người mình đã swipe (sẽ dùng khi làm nút Thích/Bỏ qua) |
 | `NOT EXISTS blocks` | Có block giữa hai người, **theo cả hai chiều** |

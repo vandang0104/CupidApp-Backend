@@ -11,7 +11,7 @@ type Row = { id: string; age: number; distanceKm: number | null; compatibility: 
  *
  * Khoảng cách: Haversine giữa 2 toạ độ; toạ độ = GPS nếu có, không thì toạ độ thành phố.
  * Ai thiếu cả hai thì không lọc được khoảng cách (vẫn hiện, distanceKm = null).
- * Người chưa nhập chiều cao vẫn hiện khi có lọc chiều cao.
+ * Có lọc chiều cao thì người chưa nhập chiều cao (bỏ qua màn 4.5) không hiện; không lọc thì vẫn hiện.
  *
  * Điểm tương hợp (0–100) = 50 * tỉ lệ sở thích chung + 35 * độ gần + 15 * độ gần tuổi.
  */
@@ -50,8 +50,8 @@ export async function discover(userId: string, limit: number, offset: number) {
       WHERE p.user_id <> ${userId}::uuid
         AND p.birth_date IS NOT NULL
         AND p.gender = ANY(${pref.interestedIn}::"Gender"[])
-        AND (${pref.minHeightCm}::int IS NULL OR p.height_cm IS NULL OR p.height_cm >= ${pref.minHeightCm}::int)
-        AND (${pref.maxHeightCm}::int IS NULL OR p.height_cm IS NULL OR p.height_cm <= ${pref.maxHeightCm}::int)
+        AND (${pref.minHeightCm}::int IS NULL OR p.height_cm >= ${pref.minHeightCm}::int)
+        AND (${pref.maxHeightCm}::int IS NULL OR p.height_cm <= ${pref.maxHeightCm}::int)
         AND (cardinality(${filterIds}::int[]) = 0 OR EXISTS (
               SELECT 1 FROM user_interests ui
               WHERE ui.user_id = p.user_id AND ui.interest_id = ANY(${filterIds}::int[])))

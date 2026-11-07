@@ -7,6 +7,11 @@ export const GenderEnum = z.enum(["MALE", "FEMALE", "OTHER"]).openapi("Gender", 
 export const MIN_AGE = 18;
 export const MAX_INTERESTS = 5;
 export const MAX_PHOTOS = 6;
+// Khớp wheel màn 4.5 và thanh chiều cao màn 5.1, để ai có chiều cao cũng nằm trong khoảng lọc được.
+export const MIN_HEIGHT_CM = 140;
+export const MAX_HEIGHT_CM = 200;
+
+const heightCm = z.number().int().min(MIN_HEIGHT_CM).max(MAX_HEIGHT_CM);
 
 const birthDate = z.iso
   .date("Ngày sinh dạng YYYY-MM-DD")
@@ -39,7 +44,10 @@ export const UpdateProfileBody = z
     birthDate,
     gender: GenderEnum,
     bio: z.string().trim().max(500).nullable(),
-    heightCm: z.number().int().min(100).max(250).nullable().openapi({ example: 165 }),
+    heightCm: heightCm.nullable().openapi({
+      example: 170,
+      description: `Chiều cao (cm), ${MIN_HEIGHT_CM}–${MAX_HEIGHT_CM}. Không bắt buộc: "Bỏ qua" ở màn 4.5 thì không gửi trường này.`,
+    }),
     cityId: z.number().int().positive().nullable().openapi({ description: "id từ GET /cities" }),
   })
   .partial()
@@ -67,8 +75,8 @@ export const PreferencesBody = z
   .object({
     minAge: z.number().int().min(MIN_AGE).max(99).openapi({ example: 23 }),
     maxAge: z.number().int().min(MIN_AGE).max(99).openapi({ example: 30 }),
-    minHeightCm: z.number().int().min(100).max(250).nullable().openapi({ example: 155 }),
-    maxHeightCm: z.number().int().min(100).max(250).nullable().openapi({ example: 180 }),
+    minHeightCm: heightCm.nullable().openapi({ example: 155 }),
+    maxHeightCm: heightCm.nullable().openapi({ example: 180 }),
     maxDistanceKm: z.number().int().min(1).max(100).openapi({ example: 15 }),
     interestedIn: z
       .array(GenderEnum)
@@ -82,7 +90,9 @@ export const PreferencesBody = z
     path: ["minHeightCm"],
   })
   .openapi("PreferencesBody", {
-    description: "Gửi đủ mọi trường (thay toàn bộ bộ lọc). minHeightCm/maxHeightCm = null: không lọc chiều cao.",
+    description:
+      "Gửi đủ mọi trường (thay toàn bộ bộ lọc). minHeightCm và maxHeightCm = null: không lọc chiều cao. " +
+      "Có lọc chiều cao thì người chưa nhập chiều cao sẽ không hiện.",
   });
 
 // ── Response ──
