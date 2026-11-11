@@ -1,5 +1,6 @@
 import { prisma } from "../../lib/prisma.js";
 import { getPreferences, requireCompletedProfile } from "../profile/profile.service.js";
+import { loadCards } from "../users/user-card.js";
 
 type Row = { id: string; age: number; distanceKm: number | null; compatibility: number };
 
@@ -81,43 +82,12 @@ export async function discover(userId: string, limit: number, offset: number) {
   const page = rows.slice(0, limit);
   const ids = page.map((r) => r.id);
 
-  const [profiles, myInterests] = await Promise.all([
-    prisma.profile.findMany({
-      where: { userId: { in: ids } },
-      include: {
-        city: { select: { id: true, name: true } },
-        user: {
-          select: {
-            photos: { orderBy: { position: "asc" }, select: { id: true, url: true, position: true } },
-            interests: { select: { interest: { select: { id: true, name: true, icon: true } } } },
-          },
-        },
-      },
-    }),
-    prisma.userInterest.findMany({ where: { userId }, select: { interestId: true } }),
-  ]);
-  const byId = new Map(profiles.map((p) => [p.userId, p]));
-  const mine = new Set(myInterests.map((i) => i.interestId));
-
-  const items = page.map((row) => {
-    const p = byId.get(row.id)!;
-    const interests = p.user.interests
-      .map((ui) => ({ ...ui.interest, isCommon: mine.has(ui.interest.id) }))
-      // Sở thích chung lên trước để thẻ (chỉ hiện ~3 chip) ưu tiên điểm chung.
-      .sort((a, b) => Number(b.isCommon) - Number(a.isCommon));
-    return {
-      id: row.id,
-      displayName: p.displayName,
-      age: row.age,
-      gender: p.gender!,
-      bio: p.bio,
-      heightCm: p.heightCm,
-      city: p.city,
-      distanceKm: row.distanceKm,
-      compatibility: row.compatibility,
-      photos: p.user.photos.map((photo) => ({ ...photo, isMain: photo.position === 0 })),
-      interests,
-    };
+  // Ghép phần hồ sơ (thẻ dùng chung) với phần tính trong SQL (tuổi, khoảng cách, điểm), giữ thứ tự theo điểm.
+  const cards = await loadCards(userId, ids);
+  const items = page.flatMap((row) => {
+    const card = cards.get(row.id);
+    if (!card) return [];
+    return [{ ...card, age: row.age, gender: card.gender!, distanceKm: row.distanceKm, compatibility: row.compatibility }];
   });
 
   return {

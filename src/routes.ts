@@ -2,7 +2,10 @@ import { Router } from "express";
 import { authRouter } from "./modules/auth/auth.routes.js";
 import { catalogRouter } from "./modules/catalog/catalog.routes.js";
 import { discoverRouter } from "./modules/discover/discover.routes.js";
+import { blockRouter, matchRouter } from "./modules/match/match.routes.js";
 import { meRouter } from "./modules/profile/profile.routes.js";
+import { swipeRouter } from "./modules/swipe/swipe.routes.js";
+import { usersRouter } from "./modules/users/users.routes.js";
 
 // Router gốc cho mọi API, gắn ở /api/v1.
 export const apiRouter = Router();
@@ -10,4 +13,8 @@ export const apiRouter = Router();
 apiRouter.use("/auth", authRouter);
 apiRouter.use("/me", meRouter);
 apiRouter.use("/discover", discoverRouter);
+apiRouter.use("/swipes", swipeRouter);
+apiRouter.use("/matches", matchRouter);
+apiRouter.use("/blocks", blockRouter);
+apiRouter.use("/users", usersRouter);
 apiRouter.use(catalogRouter); // /cities, /interests

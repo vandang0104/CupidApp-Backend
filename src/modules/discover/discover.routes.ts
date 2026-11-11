@@ -2,7 +2,8 @@ import { Router } from "express";
 import { bearerAuth, errors, json, registry } from "../../lib/openapi.js";
 import { z } from "../../lib/zod.js";
 import { currentUserId, requireAuth } from "../../middlewares/auth.js";
-import { CityRef, GenderEnum, InterestRef, Photo } from "../profile/profile.schemas.js";
+import { GenderEnum } from "../profile/profile.schemas.js";
+import { UserCard } from "../users/user-card.js";
 import { discover } from "./discover.service.js";
 
 export const discoverRouter = Router();
@@ -13,23 +14,12 @@ const DiscoverQuery = z.object({
   offset: z.coerce.number().int().min(0).default(0),
 });
 
-const DiscoverCard = z
-  .object({
-    id: z.uuid(),
-    displayName: z.string().openapi({ example: "Thảo Linh" }),
-    age: z.number().openapi({ example: 25 }),
-    gender: GenderEnum,
-    bio: z.string().nullable().openapi({ example: "Một ly cà phê ngon và một câu chuyện vui?" }),
-    heightCm: z.number().nullable(),
-    city: CityRef.nullable(),
-    distanceKm: z.number().nullable().openapi({ example: 3.2, description: "null nếu một trong hai chưa có vị trí" }),
-    compatibility: z.number().openapi({ example: 82, description: "Điểm tương hợp 0–100" }),
-    photos: z.array(Photo),
-    interests: z.array(
-      InterestRef.extend({ isCommon: z.boolean().openapi({ description: "Trùng với sở thích của tôi" }) }),
-    ),
-  })
-  .openapi("DiscoverCard");
+const DiscoverCard = UserCard.extend({
+  age: z.number().openapi({ example: 25 }),
+  gender: GenderEnum,
+  distanceKm: z.number().nullable().openapi({ example: 3.2, description: "null nếu một trong hai chưa có vị trí" }),
+  compatibility: z.number().openapi({ example: 82, description: "Điểm tương hợp 0–100" }),
+}).openapi("DiscoverCard");
 
 const DiscoverResponse = z
   .object({

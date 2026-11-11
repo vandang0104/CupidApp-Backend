@@ -1,0 +1,83 @@
+import { Prisma, type SwipeAction } from "../../generated/prisma/client.js";
+import { HttpError } from "../../lib/http-error.js";
+import { prisma } from "../../lib/prisma.js";
+import { isBlockedEither, orderPair } from "../../lib/relationship.js";
+import { requireCompletedProfile } from "../profile/profile.service.js";
+import { loadCards } from "../users/user-card.js";
+
+const USER_NOT_FOUND = () => new HttpError(404, "USER_NOT_FOUND", "Không tìm thấy người dùng");
+
+/**
+ * Thích hoặc bỏ qua một người. Mỗi người chỉ vuốt một người một lần (unique swiper + target).
+ * Thích mà người kia đã thích mình từ trước thì thành match và cả hai nhận thông báo NEW_MATCH.
+ */
+export async function swipe(userId: string, targetId: string, action: SwipeAction) {
+  await requireCompletedProfile(userId);
+  if (targetId === userId) throw new HttpError(400, "CANNOT_SWIPE_SELF", "Không thể tự vuốt chính mình");
+
+  const target = await prisma.profile.findUnique({ where: { userId: targetId }, select: { birthDate: true, gender: true } });
+  // Người bị chặn hoặc chưa xong hồ sơ cũng trả 404, như thể không tồn tại.
+  if (!target?.birthDate || !target.gender || (await isBlockedEither(userId, targetId))) throw USER_NOT_FOUND();
+
+  const pair = orderPair(userId, targetId);
+  const match = await prisma.$transaction(async (tx) => {
+    // Khóa theo cặp: nếu 2 người bấm Thích cùng lúc, lần sau chờ lần trước xong mới kiểm tra,
+    // nên không có chuyện cả hai đều không thấy lượt thích của nhau và mất match.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${pair.userAId + ":" + pair.userBId}::text))`;
+    try {
+      await tx.swipe.create({ data: { swiperId: userId, targetId, action } });
+    } catch (err) {
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
+        throw new HttpError(409, "ALREADY_SWIPED", "Bạn đã vuốt người này rồi");
+      }
+      throw err;
+    }
+    if (action !== "LIKE") return null;
+
+    const likedBack = await tx.swipe.findFirst({
+      where: { swiperId: targetId, targetId: userId, action: { in: ["LIKE", "SUPER_LIKE"] } },
+      select: { id: true },
+    });
+    if (!likedBack) return null;
+
+    const created = await tx.match.create({ data: pair });
+    await tx.notification.createMany({
+      data: [
+        { userId, actorId: targetId, type: "NEW_MATCH", data: { matchId: created.id } },
+        { userId: targetId, actorId: userId, type: "NEW_MATCH", data: { matchId: created.id } },
+      ],
+    });
+    return created;
+  });
+
+  if (!match) return { matched: false, match: null };
+  const card = (await loadCards(userId, [targetId])).get(targetId)!;
+  return { matched: true, match: { id: match.id, createdAt: match.createdAt.toISOString(), user: card } };
+}
+
+/** Lịch sử vuốt của tôi, mới nhất trước. Ẩn người đã chặn / chặn mình. */
+export async function history(userId: string, action: SwipeAction | undefined, limit: number, offset: number) {
+  const rows = await prisma.swipe.findMany({
+    where: {
+      swiperId: userId,
+      ...(action && { action }),
+      target: {
+        blocksMade: { none: { blockedId: userId } },
+        blocksReceived: { none: { blockerId: userId } },
+      },
+    },
+    orderBy: [{ createdAt: "desc" }, { id: "asc" }],
+    take: limit + 1,
+    skip: offset,
+    select: { targetId: true, action: true, createdAt: true },
+  });
+  const page = rows.slice(0, limit);
+  const cards = await loadCards(userId, page.map((r) => r.targetId));
+  return {
+    items: page.flatMap((r) => {
+      const user = cards.get(r.targetId);
+      return user ? [{ action: r.action, createdAt: r.createdAt.toISOString(), user }] : [];
+    }),
+    hasMore: rows.length > limit,
+  };
+}

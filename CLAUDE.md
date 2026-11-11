@@ -133,7 +133,8 @@ Figma: `https://www.figma.com/design/BrpoUnpgqs9M3rz2KIgawR` (đọc bằng Figm
 - [x] Cloudinary (cloud `hle4nucd`) và Gmail SMTP (`24521974@gm.uit.edu.vn`, App Password) đã cấu hình ở `.env` local và VPS, đã test thật. **`OTP_DEBUG=true` trên VPS để Android test: phải đổi thành false trước khi demo cho thầy.**
 - [x] Dockerfile dùng được cache (06/11): ghim digest ảnh gốc, thư viện chỉ cài 1 lần ở giai đoạn `deps`. Chỉ khi `package-lock.json` đổi mới cài lại. Đã deploy VPS 06/11 (commit `616a0e0`): 172 giây vì `npm ci` lấy được cache cũ, trước đó ~27 phút; image 762 MB. Lần sửa code 07/11 (commit `9d9dc2e`) mất 140 giây.
 - [ ] Service `api` trong `docker-compose.yml` local; README cho 2 bạn Android.
-- [ ] Chưa làm: Swipe/Like (nút Bỏ qua/Thích), match, chat, …
+- [x] **Giai đoạn 1 (11/11):** `POST /swipes`, `GET /swipes/history`, `GET/DELETE /matches`, `POST/DELETE/GET /blocks`, `GET /users/:id`. Luật quan hệ dùng chung ở `src/lib/relationship.ts` (`orderPair`, `isBlockedEither`, `canChat`); thẻ người dùng chung `loadCards` ở `src/modules/users/user-card.ts`. Bàn giao Android: `docs/android-swipe-match.md`. Đã cài sẵn `socket.io`, `firebase-admin`, `express-rate-limit` cho giai đoạn 2 và 4.
+- [ ] Kế hoạch phần còn lại (lập 11/11, file `C:\Users\makid\Desktop\CupidApp_KeHoach_ConLai.xlsx`): GĐ2 16–22/11 chat + Socket.IO + FCM; GĐ3 23–27/11 tìm kiếm, kết bạn, bài viết; GĐ4 28–29/11 hardening + seed demo; 30/11–05/12 báo cáo, slide, demo.
 
 ## Quy ước code
 

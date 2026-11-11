@@ -1,0 +1,99 @@
+# Vuốt, Match, Chặn: phía Android cần làm gì
+
+Giai đoạn 1 (11–15/11/2026). Hợp đồng đầy đủ ở Swagger: `https://cupid-nhom5.eastasia.cloudapp.azure.com/docs`, nhóm **Vuốt & Match**, **Chặn**, **Người dùng**.
+
+Mọi API dưới đây cần header `Authorization: Bearer <accessToken>`, gốc là `/api/v1`.
+
+## API mới
+
+| Màn / nút | Gọi | Kết quả |
+|---|---|---|
+| Nút trái tim ở thẻ Khám phá | `POST /swipes { "targetId": "<id thẻ>", "action": "LIKE" }` | 201, `matched` true hoặc false |
+| Nút X ở thẻ Khám phá | `POST /swipes { "targetId": "<id thẻ>", "action": "PASS" }` | 201, `matched` luôn false |
+| Danh sách match | `GET /matches?limit=20&offset=0` | `{ items, hasMore }` |
+| Nút Hủy match | `DELETE /matches/{matchId}` | 204 |
+| Nút Chặn | `POST /blocks { "userId": "<id>" }` | 204 |
+| Bỏ chặn (Cài đặt) | `DELETE /blocks/{userId}` | 204 |
+| Danh sách đã chặn | `GET /blocks` | `{ items }` |
+| Bấm vào ảnh / tên một người | `GET /users/{userId}` | Hồ sơ người đó |
+| Lịch sử vuốt (nếu có màn) | `GET /swipes/history?action=LIKE&limit=20&offset=0` | `{ items, hasMore }`, bỏ `action` để lấy cả hai |
+
+## Trả về khi vuốt
+
+Chưa match:
+
+```json
+{ "matched": false, "match": null }
+```
+
+Thành match (người kia đã thích mình trước):
+
+```json
+{
+  "matched": true,
+  "match": {
+    "id": "8c1f…",
+    "createdAt": "2026-11-12T08:30:00.000Z",
+    "user": { "id": "…", "displayName": "Thảo Linh", "age": 25, "photos": [ … ], "interests": [ … ], … }
+  }
+}
+```
+
+Khi `matched` là `true` thì hiện dialog "It's a match!" bằng `match.user` (ảnh, tên). Người kia sẽ thấy match khi mở danh sách match. Push báo match mới có ở giai đoạn 2.
+
+## Thẻ người (`UserCard`)
+
+`match.user`, mỗi dòng của `/matches`, `/blocks`, `/swipes/history` đều dùng cùng một kiểu, giống thẻ ở `/discover` nhưng **không có** `distanceKm` và `compatibility`:
+
+`id, displayName, age, gender, bio, heightCm, city, photos[], interests[]` (mỗi sở thích có `isCommon`).
+
+Riêng `age` và `gender` có thể là `null` ở `/users/{userId}` nếu người đó chưa xong hồ sơ. Ở các API khác thì luôn có.
+
+Nên dùng chung một lớp Java cho kiểu này, `DiscoverCard` kế thừa thêm 2 trường.
+
+## Danh sách match
+
+```json
+{
+  "items": [
+    { "id": "<matchId>", "createdAt": "…", "user": { …UserCard… }, "conversationId": null }
+  ],
+  "hasMore": false
+}
+```
+
+`conversationId` là `null` cho tới khi có chat (giai đoạn 2). Trang sau: `offset += limit` khi `hasMore` là `true`.
+
+## Hồ sơ người khác (`GET /users/{userId}`)
+
+Giống `UserCard` và thêm:
+
+| Trường | Dùng để |
+|---|---|
+| `username` | Hiện tên tài khoản |
+| `matchId` | Khác `null` thì đang match: hiện nút "Hủy match" gọi `DELETE /matches/{matchId}` |
+| `mySwipe` | `LIKE`, `PASS` hoặc `null` (chưa vuốt) |
+
+## Mã lỗi cần xử lý
+
+| HTTP | `code` | Khi nào | App nên |
+|---|---|---|---|
+| 409 | `ALREADY_SWIPED` | Vuốt lại người đã vuốt (vd bấm 2 lần) | Bỏ qua, chuyển sang thẻ sau |
+| 404 | `USER_NOT_FOUND` | Người đó đã xóa tài khoản, hoặc hai bên có chặn | Bỏ thẻ, chuyển thẻ sau |
+| 409 | `PROFILE_INCOMPLETE` | Mình chưa có ngày sinh / giới tính | Đưa về onboarding |
+| 400 | `CANNOT_SWIPE_SELF`, `CANNOT_BLOCK_SELF` | Lỗi code phía app | |
+| 404 | `MATCH_NOT_FOUND` | Hủy match đã hủy rồi | Làm mới danh sách |
+| 404 | `BLOCK_NOT_FOUND` | Bỏ chặn người chưa chặn | Làm mới danh sách |
+
+## Hành vi cần biết
+
+- **Đã vuốt thì không hiện lại** ở Khám phá, kể cả bấm X. Không có nút hoàn tác.
+- **Hủy match:** hai người biến khỏi danh sách match của nhau và **không vuốt lại nhau được** nữa.
+- **Chặn:** tự hủy match. Hai bên không thấy nhau ở Khám phá, xem hồ sơ trả 404, không vuốt được nhau. Bỏ chặn **không** làm match quay lại.
+- **Thích cùng lúc:** hai người bấm Thích cùng lúc vẫn ra đúng 1 match. Chỉ người bấm sau nhận `matched: true`, người kia thấy ở danh sách match.
+
+## Việc cần làm sớm cho giai đoạn 2
+
+**Tạo Firebase project** để có push ở giai đoạn 2:
+1. Vào Firebase Console, tạo project, thêm app Android package `com.example.cupid`, tải `google-services.json` vào `app/`.
+2. Project settings → Service accounts → **Generate new private key**. Gửi file JSON này **riêng cho bạn làm backend** (Zalo/Drive riêng). **Không** đưa vào git của cả 2 repo.
