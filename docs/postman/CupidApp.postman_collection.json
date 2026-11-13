@@ -2,7 +2,7 @@
   "info": {
     "name": "CupidApp API",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "description": "Backend CupidApp. Chọn environment (local / VPS) ở góc trên phải. Sửa biến email/password ở tab Variables của collection. Token tự lưu sau Đăng ký 3, Đăng nhập, Refresh. Hướng dẫn: docs/huong-dan-docker-va-postman.md"
+    "description": "Backend CupidApp. Chọn environment (local / VPS) ở góc trên phải. Sửa biến email/password ở tab Variables của collection. Token tự lưu sau Đăng ký 3, Đăng nhập, Refresh. Hướng dẫn: docs/huong-dan-docker-va-postman.md\n\n[Cập nhật 13/11/2026] Thêm Vuốt & Match, Chặn, Người dùng, Chat, Thông báo, Kết bạn, Bài viết. Thứ tự gợi ý: Đăng nhập → Khám phá (tự điền targetUserId) → Thích → Danh sách match → Mở hội thoại → Gửi tin. Tài khoản demo: demo.uit01@cupid.dev / Cupid123 (sau khi seed)."
   },
   "auth": {
     "type": "bearer",
@@ -57,6 +57,50 @@
     },
     {
       "key": "photoId",
+      "value": ""
+    },
+    {
+      "key": "targetUserId",
+      "value": ""
+    },
+    {
+      "key": "matchId",
+      "value": ""
+    },
+    {
+      "key": "conversationId",
+      "value": ""
+    },
+    {
+      "key": "messageId",
+      "value": ""
+    },
+    {
+      "key": "messageCursor",
+      "value": ""
+    },
+    {
+      "key": "chatImageUrl",
+      "value": ""
+    },
+    {
+      "key": "deviceToken",
+      "value": "fake-fcm-token-postman-123456"
+    },
+    {
+      "key": "friendshipId",
+      "value": ""
+    },
+    {
+      "key": "postId",
+      "value": ""
+    },
+    {
+      "key": "postCursor",
+      "value": ""
+    },
+    {
+      "key": "commentId",
       "value": ""
     }
   ],
@@ -970,6 +1014,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "const res = pm.response.json();",
+                  "if (res.items && res.items.length) { pm.collectionVariables.set('targetUserId', res.items[0].id); console.log('targetUserId =', res.items[0].displayName); }",
                   "if (res.items) console.log(res.items.map((c) => c.displayName + ' ' + c.age + 't ' + (c.distanceKm ?? '?') + 'km -> ' + c.compatibility + 'd').join('\\n'));"
                 ]
               }
@@ -977,6 +1022,1347 @@
           ]
         }
       ]
+    },
+    {
+      "name": "Vuốt & Match",
+      "item": [
+        {
+          "name": "Thích một người",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/swipes",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "swipes"
+              ]
+            },
+            "description": "targetId lấy từ id của thẻ ở Khám phá (biến targetUserId được tự điền khi gọi Khám phá). matched = true thì hiện dialog It's a match.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"targetId\": \"{{targetUserId}}\",\n  \"action\": \"LIKE\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (res.matched && res.match) { pm.collectionVariables.set('matchId', res.match.id); console.log('MATCH với', res.match.user.displayName); } else console.log('matched:', res.matched);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Bỏ qua một người",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/swipes",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "swipes"
+              ]
+            },
+            "description": "Người đã vuốt không hiện lại ở Khám phá.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"targetId\": \"{{targetUserId}}\",\n  \"action\": \"PASS\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Lịch sử vuốt",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/swipes/history?action=LIKE&limit=20&offset=0",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "swipes",
+                "history"
+              ],
+              "query": [
+                {
+                  "key": "action",
+                  "value": "LIKE"
+                },
+                {
+                  "key": "limit",
+                  "value": "20"
+                },
+                {
+                  "key": "offset",
+                  "value": "0"
+                }
+              ]
+            },
+            "description": "Bỏ action để lấy cả LIKE và PASS."
+          }
+        },
+        {
+          "name": "Danh sách match",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/matches?limit=20&offset=0",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "matches"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "20"
+                },
+                {
+                  "key": "offset",
+                  "value": "0"
+                }
+              ]
+            },
+            "description": "Mới nhất trước. conversationId khác null nếu đã có hội thoại."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (res.items && res.items.length) { pm.collectionVariables.set('matchId', res.items[0].id); pm.collectionVariables.set('targetUserId', res.items[0].user.id); if (res.items[0].conversationId) pm.collectionVariables.set('conversationId', res.items[0].conversationId); console.log(res.items.map((m) => m.user.displayName).join(', ')); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Hủy match",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/matches/{{matchId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "matches",
+                "{{matchId}}"
+              ]
+            },
+            "description": "204. Hai người không vuốt lại nhau được nữa."
+          }
+        }
+      ],
+      "description": "Giai đoạn 1. Hợp đồng: docs/android-swipe-match.md"
+    },
+    {
+      "name": "Chặn",
+      "item": [
+        {
+          "name": "Chặn một người",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/blocks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "blocks"
+              ]
+            },
+            "description": "Tự hủy match và xóa bạn bè. 204.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": \"{{targetUserId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Danh sách đã chặn",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/blocks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "blocks"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Bỏ chặn",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/blocks/{{targetUserId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "blocks",
+                "{{targetUserId}}"
+              ]
+            },
+            "description": "Match đã hủy không quay lại."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Người dùng",
+      "item": [
+        {
+          "name": "Xem hồ sơ người khác",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/users/{{targetUserId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users",
+                "{{targetUserId}}"
+              ]
+            },
+            "description": "Có matchId, mySwipe, friendStatus, friendshipId. Có chặn thì 404."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (res.friendshipId) pm.collectionVariables.set('friendshipId', res.friendshipId); console.log(res.displayName, 'friendStatus =', res.friendStatus);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tìm người theo UID / tên",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/users/search?q=tram&limit=20&offset=0",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users",
+                "search"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "tram"
+                },
+                {
+                  "key": "limit",
+                  "value": "20"
+                },
+                {
+                  "key": "offset",
+                  "value": "0"
+                }
+              ]
+            },
+            "description": "q là uuid thì tìm đúng người; không thì tìm username / tên hiển thị chứa q, không phân biệt dấu (\"tram\" ra \"Ngọc Trâm\")."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (res.items && res.items.length) { pm.collectionVariables.set('targetUserId', res.items[0].id); console.log(res.items.map((u) => u.displayName + ' @' + u.username + ' (' + u.friendStatus + ')').join('\\n')); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Bài viết của một người",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/users/{{targetUserId}}/posts?limit=10",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users",
+                "{{targetUserId}}",
+                "posts"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "10"
+                }
+              ]
+            },
+            "description": ""
+          }
+        }
+      ],
+      "description": "Giai đoạn 1 và 3"
+    },
+    {
+      "name": "Chat",
+      "item": [
+        {
+          "name": "Danh sách chat",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/conversations?limit=20&offset=0",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "conversations"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "20"
+                },
+                {
+                  "key": "offset",
+                  "value": "0"
+                }
+              ]
+            },
+            "description": "Tin mới nhất lên đầu, kèm tin cuối, unreadCount, isOnline, canChat."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (res.items && res.items.length) { pm.collectionVariables.set('conversationId', res.items[0].id); console.log(res.items.map((c) => c.user.displayName + ' (' + c.unreadCount + ' chưa đọc, online=' + c.isOnline + ') ' + (c.lastMessage ? c.lastMessage.content : '')).join('\\n')); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Mở / tạo hội thoại",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/conversations",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "conversations"
+              ]
+            },
+            "description": "200 nếu đã có, 201 nếu vừa tạo. Chỉ khi đang match hoặc là bạn bè, không ai chặn ai; không thì 403 CHAT_NOT_ALLOWED.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": \"{{targetUserId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (res.id) pm.collectionVariables.set('conversationId', res.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Lịch sử tin nhắn",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/conversations/{{conversationId}}/messages?limit=30",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "conversations",
+                "{{conversationId}}",
+                "messages"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "30"
+                }
+              ]
+            },
+            "description": "Mới nhất trước. Trang cũ hơn: thêm &before={{messageCursor}} (biến được tự điền)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (res.nextCursor) pm.collectionVariables.set('messageCursor', res.nextCursor); if (res.items) console.log(res.items.map((m) => m.senderId.slice(0, 8) + ': ' + (m.content ?? '[ảnh]') + (m.readAt ? ' ✓' : '')).reverse().join('\\n'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Lịch sử tin nhắn (trang cũ hơn)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/conversations/{{conversationId}}/messages?limit=30&before={{messageCursor}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "conversations",
+                "{{conversationId}}",
+                "messages"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "30"
+                },
+                {
+                  "key": "before",
+                  "value": "{{messageCursor}}"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (res.nextCursor) pm.collectionVariables.set('messageCursor', res.nextCursor); console.log('hasMore:', res.hasMore);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Gửi tin nhắn chữ / emoji",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/conversations/{{conversationId}}/messages",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "conversations",
+                "{{conversationId}}",
+                "messages"
+              ]
+            },
+            "description": "201. Server phát socket message:new cho cả hai người; người nhận offline thì push. Hết quyền chat (chặn / hủy match) → 403.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"TEXT\",\n  \"content\": \"Chào bạn 👋\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (res.id) pm.collectionVariables.set('messageId', res.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tải ảnh chat",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/chat/images",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "chat",
+                "images"
+              ]
+            },
+            "description": "Body form-data, field image kiểu File (≤ 5 MB). Trả url, biến chatImageUrl được tự điền.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "image",
+                  "type": "file",
+                  "src": []
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (res.url) pm.collectionVariables.set('chatImageUrl', res.url);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Gửi tin nhắn ảnh",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/conversations/{{conversationId}}/messages",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "conversations",
+                "{{conversationId}}",
+                "messages"
+              ]
+            },
+            "description": "mediaUrl lấy từ Tải ảnh chat.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"IMAGE\",\n  \"mediaUrl\": \"{{chatImageUrl}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Đánh dấu đã xem (seen)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/conversations/{{conversationId}}/read",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "conversations",
+                "{{conversationId}}",
+                "read"
+              ]
+            },
+            "description": "Đánh dấu mọi tin của người kia là đã xem; người kia nhận socket message:read."
+          }
+        }
+      ],
+      "description": "Giai đoạn 2. Hợp đồng: docs/android-chat-push.md. Realtime nghe qua Socket.IO, không test được bằng Postman."
+    },
+    {
+      "name": "Thông báo",
+      "item": [
+        {
+          "name": "Lưu FCM token của máy",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/me/devices",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "me",
+                "devices"
+              ]
+            },
+            "description": "Gọi sau khi đăng nhập. Token thuộc tài khoản khác thì tự chuyển chủ. 204.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{deviceToken}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Xóa FCM token (trước đăng xuất)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/me/devices/{{deviceToken}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "me",
+                "devices",
+                "{{deviceToken}}"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Danh sách thông báo",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/notifications?limit=20&offset=0",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "notifications"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "20"
+                },
+                {
+                  "key": "offset",
+                  "value": "0"
+                }
+              ]
+            },
+            "description": "Mới nhất trước, kèm unreadCount. Tin nhắn mới không có ở đây (chỉ push)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (res.items) console.log('chưa đọc:', res.unreadCount, '\\n' + res.items.map((n) => n.type + (n.actor ? ' từ ' + n.actor.displayName : '') + (n.readAt ? '' : ' (mới)')).join('\\n'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Đánh dấu đã đọc tất cả",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/notifications/read",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "notifications",
+                "read"
+              ]
+            },
+            "description": "Hoặc gửi { \"ids\": [\"...\"] } để chỉ đánh dấu vài cái.",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "description": "Giai đoạn 2"
+    },
+    {
+      "name": "Kết bạn",
+      "item": [
+        {
+          "name": "Gửi lời mời kết bạn",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/friends/requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "friends",
+                "requests"
+              ]
+            },
+            "description": "201 PENDING. Người kia đã mời mình trước thì 200 ACCEPTED luôn.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": \"{{targetUserId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (res.id) { pm.collectionVariables.set('friendshipId', res.id); console.log('status:', res.status); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Lời mời đến",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/friends/requests?direction=incoming&limit=20&offset=0",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "friends",
+                "requests"
+              ],
+              "query": [
+                {
+                  "key": "direction",
+                  "value": "incoming"
+                },
+                {
+                  "key": "limit",
+                  "value": "20"
+                },
+                {
+                  "key": "offset",
+                  "value": "0"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (res.items && res.items.length) { pm.collectionVariables.set('friendshipId', res.items[0].id); console.log(res.items.map((r) => r.user.displayName).join(', ')); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Lời mời đã gửi",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/friends/requests?direction=outgoing&limit=20&offset=0",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "friends",
+                "requests"
+              ],
+              "query": [
+                {
+                  "key": "direction",
+                  "value": "outgoing"
+                },
+                {
+                  "key": "limit",
+                  "value": "20"
+                },
+                {
+                  "key": "offset",
+                  "value": "0"
+                }
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Chấp nhận lời mời",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/friends/requests/{{friendshipId}}/accept",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "friends",
+                "requests",
+                "{{friendshipId}}",
+                "accept"
+              ]
+            },
+            "description": "Sau đó hai người chat được dù không match."
+          }
+        },
+        {
+          "name": "Từ chối / hủy lời mời",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/friends/requests/{{friendshipId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "friends",
+                "requests",
+                "{{friendshipId}}"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Danh sách bạn bè",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/friends?limit=20&offset=0",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "friends"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "20"
+                },
+                {
+                  "key": "offset",
+                  "value": "0"
+                }
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Xóa bạn",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/friends/{{targetUserId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "friends",
+                "{{targetUserId}}"
+              ]
+            },
+            "description": ""
+          }
+        }
+      ],
+      "description": "Giai đoạn 3. Hợp đồng: docs/android-social.md"
+    },
+    {
+      "name": "Bài viết",
+      "item": [
+        {
+          "name": "Bảng tin",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/feed?limit=10",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "feed"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "10"
+                }
+              ]
+            },
+            "description": "Bài của tôi + bạn bè + người đang match, mới nhất trước. Trang sau: &before={{postCursor}}."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (res.items && res.items.length) pm.collectionVariables.set('postId', res.items[0].id); if (res.nextCursor) pm.collectionVariables.set('postCursor', res.nextCursor); if (res.items) console.log(res.items.map((p) => p.author.displayName + ': ' + (p.content ?? '[ảnh]') + ' (' + p.reactionCount + ' cảm xúc, ' + p.commentCount + ' bình luận)').join('\\n'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Đăng bài",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/posts",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "posts"
+              ]
+            },
+            "description": "form-data: content (chữ) và images (File, lặp tối đa 4 lần). Phải có chữ hoặc ít nhất 1 ảnh.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "content",
+                  "value": "Cuối tuần đi Đà Lạt ☕",
+                  "type": "text"
+                },
+                {
+                  "key": "images",
+                  "type": "file",
+                  "src": []
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (res.id) pm.collectionVariables.set('postId', res.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Một bài viết",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/posts/{{postId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "posts",
+                "{{postId}}"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Xóa bài (chỉ tác giả)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/posts/{{postId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "posts",
+                "{{postId}}"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Bình luận của bài",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/posts/{{postId}}/comments?limit=20&offset=0",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "posts",
+                "{{postId}}",
+                "comments"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "20"
+                },
+                {
+                  "key": "offset",
+                  "value": "0"
+                }
+              ]
+            },
+            "description": "Cũ nhất trước."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (res.items && res.items.length) pm.collectionVariables.set('commentId', res.items[res.items.length - 1].id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Bình luận",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/posts/{{postId}}/comments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "posts",
+                "{{postId}}",
+                "comments"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"content\": \"Đẹp quá!\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (res.id) pm.collectionVariables.set('commentId', res.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Xóa bình luận",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/comments/{{commentId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "comments",
+                "{{commentId}}"
+              ]
+            },
+            "description": "Tác giả bình luận hoặc chủ bài."
+          }
+        },
+        {
+          "name": "Thả / đổi cảm xúc",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/posts/{{postId}}/reaction",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "posts",
+                "{{postId}}",
+                "reaction"
+              ]
+            },
+            "description": "LIKE, LOVE, HAHA, WOW, SAD, ANGRY. Gọi lại với type khác để đổi.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"LOVE\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Bỏ cảm xúc",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/posts/{{postId}}/reaction",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "posts",
+                "{{postId}}",
+                "reaction"
+              ]
+            },
+            "description": ""
+          }
+        }
+      ],
+      "description": "Giai đoạn 3. Hợp đồng: docs/android-social.md"
     }
   ]
 }
