@@ -8,6 +8,13 @@ const optional = z
   .optional()
   .transform((v) => v || undefined);
 
+// Biến bật/tắt: "true" / "false" (mặc định false).
+const flag = (defaultValue: "true" | "false") =>
+  z
+    .enum(["true", "false"])
+    .default(defaultValue)
+    .transform((v) => v === "true");
+
 const envSchema = z.object({
   NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
   PORT: z.coerce.number().int().positive().default(3000),
@@ -25,13 +32,17 @@ const envSchema = z.object({
   SMTP_PASS: optional,
   MAIL_FROM: optional,
   // true: trả luôn mã OTP trong response (chỉ để test khi chưa có SMTP). Tắt khi demo thật.
-  OTP_DEBUG: z
-    .enum(["true", "false"])
-    .default("false")
-    .transform((v) => v === "true"),
+  OTP_DEBUG: flag("false"),
 
   // Upload ảnh. Lấy ở Cloudinary Console: dạng cloudinary://<key>:<secret>@<cloud_name>
   CLOUDINARY_URL: optional,
+
+  // Push FCM: file JSON service account của Firebase, mã hóa base64 thành 1 dòng.
+  // Tạo bằng: node -e "console.log(require('fs').readFileSync('cupid-firebase-admin.json').toString('base64'))"
+  // Không cấu hình thì push chỉ ghi log, API vẫn chạy bình thường.
+  FIREBASE_SERVICE_ACCOUNT: optional,
+  // true: gọi FCM ở chế độ thử (dryRun), Google kiểm tra token nhưng không gửi tới điện thoại. Dùng khi test.
+  PUSH_DRY_RUN: flag("false"),
 });
 
 const parsed = envSchema.safeParse(process.env);
