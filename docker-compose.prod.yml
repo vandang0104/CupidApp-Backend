@@ -3,11 +3,19 @@
 #
 # Tên project là "cupid" (theo tên thư mục) => volume cupid_caddy_data chứa chứng chỉ HTTPS được giữ lại.
 
+# Giới hạn log của mỗi container (json-file, tối đa 3 file x 10 MB) để ổ 29 GB không bị log lấp đầy.
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   # Cổng vào duy nhất từ internet: HTTPS rồi chuyển request cho api.
   caddy:
     image: caddy:2
     restart: unless-stopped
+    logging: *default-logging
     ports:
       - "80:80"
       - "443:443"
@@ -20,6 +28,7 @@ services:
   api:
     build: .
     restart: unless-stopped
+    logging: *default-logging
     env_file: .env
     environment:
       NODE_ENV: production
@@ -34,6 +43,7 @@ services:
   db:
     image: postgres:17-alpine
     restart: unless-stopped
+    logging: *default-logging
     environment:
       POSTGRES_USER: cupid
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
