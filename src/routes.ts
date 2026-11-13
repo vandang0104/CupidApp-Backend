@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { authRouter } from "./modules/auth/auth.routes.js";
 import { catalogRouter } from "./modules/catalog/catalog.routes.js";
+import { chatRouter, conversationsRouter } from "./modules/chat/chat.routes.js";
 import { discoverRouter } from "./modules/discover/discover.routes.js";
 import { blockRouter, matchRouter } from "./modules/match/match.routes.js";
 import { devicesRouter, notificationsRouter } from "./modules/notifications/notifications.routes.js";
@@ -19,5 +20,7 @@ apiRouter.use("/swipes", swipeRouter);
 apiRouter.use("/matches", matchRouter);
 apiRouter.use("/blocks", blockRouter);
 apiRouter.use("/users", usersRouter);
+apiRouter.use("/conversations", conversationsRouter);
+apiRouter.use("/chat", chatRouter);
 apiRouter.use("/notifications", notificationsRouter);
 apiRouter.use(catalogRouter); // /cities, /interests
