@@ -15,6 +15,8 @@
 // Ở Khám phá của Ngọc Trâm còn 3 người đã thích cô ấy trước (Quang Huy, Nhật Minh, Bảo Long): vuốt thích họ
 // là thấy "It's a match!" ngay trên sân khấu.
 
+// Nạp .env TRƯỚC khi import cloudinary: thư viện này đọc CLOUDINARY_URL ngay lúc được nạp.
+import "../config/env.js";
 import { v2 as cloudinary } from "cloudinary";
 import { uploadsEnabled } from "../lib/cloudinary.js";
 import { prisma } from "../lib/prisma.js";
