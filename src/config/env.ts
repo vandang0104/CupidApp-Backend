@@ -43,6 +43,9 @@ const envSchema = z.object({
   FIREBASE_SERVICE_ACCOUNT: optional,
   // true: gọi FCM ở chế độ thử (dryRun), Google kiểm tra token nhưng không gửi tới điện thoại. Dùng khi test.
   PUSH_DRY_RUN: flag("false"),
+
+  // Giới hạn số lần đăng nhập / gửi OTP / nhập OTP theo IP (src/middlewares/rate-limit.ts). Test e2e tắt đi.
+  RATE_LIMIT_ENABLED: flag("true"),
 });
 
 const parsed = envSchema.safeParse(process.env);

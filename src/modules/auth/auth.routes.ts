@@ -2,6 +2,7 @@ import { Router } from "express";
 import { bearerAuth, errors, json, registry } from "../../lib/openapi.js";
 import { z } from "../../lib/zod.js";
 import { currentUserId, requireAuth } from "../../middlewares/auth.js";
+import { loginLimiter, otpRequestLimiter, otpVerifyLimiter } from "../../middlewares/rate-limit.js";
 import {
   AuthResponse,
   ChangePasswordBody,
@@ -27,7 +28,7 @@ const tags = ["Auth"];
 
 // ── Đăng ký: email -> OTP -> họ tên + mật khẩu ──
 
-authRouter.post("/register/otp", async (req, res) => {
+authRouter.post("/register/otp", otpRequestLimiter, async (req, res) => {
   const { email } = EmailBody.parse(req.body);
   res.json(await auth.requestOtp(email, "REGISTER"));
 });
@@ -40,11 +41,11 @@ registry.registerPath({
   request: body(EmailBody),
   responses: {
     200: json(OtpSentResponse),
-    ...errors({ 400: "VALIDATION_ERROR", 409: "EMAIL_TAKEN", 429: "OTP_TOO_SOON (details.retryAfter), OTP_LIMIT" }),
+    ...errors({ 400: "VALIDATION_ERROR", 409: "EMAIL_TAKEN", 429: "OTP_TOO_SOON (details.retryAfter), OTP_LIMIT, TOO_MANY_REQUESTS" }),
   },
 });
 
-authRouter.post("/register/verify", async (req, res) => {
+authRouter.post("/register/verify", otpVerifyLimiter, async (req, res) => {
   const { email, code } = VerifyOtpBody.parse(req.body);
   res.json(await auth.verifyOtp(email, "REGISTER", code));
 });
@@ -59,7 +60,7 @@ registry.registerPath({
     200: json(StepTokenResponse),
     ...errors({
       400: "OTP_INVALID (details.attemptsLeft), OTP_EXPIRED, VALIDATION_ERROR",
-      429: "OTP_TOO_MANY_ATTEMPTS",
+      429: "OTP_TOO_MANY_ATTEMPTS, TOO_MANY_REQUESTS",
     }),
   },
 });
@@ -84,7 +85,7 @@ registry.registerPath({
 
 // ── Đăng nhập / phiên ──
 
-authRouter.post("/login", async (req, res) => {
+authRouter.post("/login", loginLimiter, async (req, res) => {
   const { email, password } = LoginBody.parse(req.body);
   res.json(await auth.login(email, password));
 });
@@ -94,7 +95,7 @@ registry.registerPath({
   tags,
   summary: "Đăng nhập (màn 1)",
   request: body(LoginBody),
-  responses: { 200: json(AuthResponse), ...errors({ 400: "VALIDATION_ERROR", 401: "INVALID_CREDENTIALS" }) },
+  responses: { 200: json(AuthResponse), ...errors({ 400: "VALIDATION_ERROR", 401: "INVALID_CREDENTIALS", 429: "TOO_MANY_REQUESTS (10 lần / 15 phút / IP)" }) },
 });
 
 authRouter.post("/refresh", async (req, res) => {
@@ -127,7 +128,7 @@ registry.registerPath({
 
 // ── Quên mật khẩu: email -> OTP -> mật khẩu mới ──
 
-authRouter.post("/password/otp", async (req, res) => {
+authRouter.post("/password/otp", otpRequestLimiter, async (req, res) => {
   const { email } = EmailBody.parse(req.body);
   res.json(await auth.requestOtp(email, "RESET_PASSWORD"));
 });
@@ -139,11 +140,11 @@ registry.registerPath({
   request: body(EmailBody),
   responses: {
     200: json(OtpSentResponse),
-    ...errors({ 404: "EMAIL_NOT_FOUND", 429: "OTP_TOO_SOON (details.retryAfter), OTP_LIMIT" }),
+    ...errors({ 404: "EMAIL_NOT_FOUND", 429: "OTP_TOO_SOON (details.retryAfter), OTP_LIMIT, TOO_MANY_REQUESTS" }),
   },
 });
 
-authRouter.post("/password/verify", async (req, res) => {
+authRouter.post("/password/verify", otpVerifyLimiter, async (req, res) => {
   const { email, code } = VerifyOtpBody.parse(req.body);
   res.json(await auth.verifyOtp(email, "RESET_PASSWORD", code));
 });
@@ -156,7 +157,7 @@ registry.registerPath({
   request: body(VerifyOtpBody),
   responses: {
     200: json(StepTokenResponse),
-    ...errors({ 400: "OTP_INVALID (details.attemptsLeft), OTP_EXPIRED", 429: "OTP_TOO_MANY_ATTEMPTS" }),
+    ...errors({ 400: "OTP_INVALID (details.attemptsLeft), OTP_EXPIRED", 429: "OTP_TOO_MANY_ATTEMPTS, TOO_MANY_REQUESTS" }),
   },
 });
 
