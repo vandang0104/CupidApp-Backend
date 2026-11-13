@@ -1,0 +1,3 @@
+-- Tim kiem khong phan biet dau (GET /users/search): unaccent(lower(display_name)) LIKE ... 
+-- unaccent la extension "trusted" cua PostgreSQL (co san trong anh postgres:17-alpine), chu DB tao duoc.
+CREATE EXTENSION IF NOT EXISTS unaccent;
