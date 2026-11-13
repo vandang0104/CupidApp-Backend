@@ -3,6 +3,7 @@ import { authRouter } from "./modules/auth/auth.routes.js";
 import { catalogRouter } from "./modules/catalog/catalog.routes.js";
 import { chatRouter, conversationsRouter } from "./modules/chat/chat.routes.js";
 import { discoverRouter } from "./modules/discover/discover.routes.js";
+import { friendsRouter } from "./modules/friends/friends.routes.js";
 import { blockRouter, matchRouter } from "./modules/match/match.routes.js";
 import { devicesRouter, notificationsRouter } from "./modules/notifications/notifications.routes.js";
 import { meRouter } from "./modules/profile/profile.routes.js";
@@ -23,4 +24,5 @@ apiRouter.use("/users", usersRouter);
 apiRouter.use("/conversations", conversationsRouter);
 apiRouter.use("/chat", chatRouter);
 apiRouter.use("/notifications", notificationsRouter);
+apiRouter.use("/friends", friendsRouter);
 apiRouter.use(catalogRouter); // /cities, /interests
