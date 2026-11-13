@@ -1,6 +1,7 @@
 import { Prisma, type SwipeAction } from "../../generated/prisma/client.js";
 import { HttpError } from "../../lib/http-error.js";
 import { prisma } from "../../lib/prisma.js";
+import { sendPush } from "../../lib/push.js";
 import { isBlockedEither, orderPair } from "../../lib/relationship.js";
 import { requireCompletedProfile } from "../profile/profile.service.js";
 import { loadCards } from "../users/user-card.js";
@@ -51,7 +52,19 @@ export async function swipe(userId: string, targetId: string, action: SwipeActio
   });
 
   if (!match) return { matched: false, match: null };
-  const card = (await loadCards(userId, [targetId])).get(targetId)!;
+  const [cards, me] = await Promise.all([
+    loadCards(userId, [targetId]),
+    prisma.profile.findUnique({ where: { userId }, select: { displayName: true } }),
+  ]);
+  const card = cards.get(targetId)!;
+  // Push cho cả hai (sau transaction, không chờ): người bấm sau đã thấy dialog, nhưng máy khác của họ thì chưa.
+  const matchPush = (name: string, otherId: string) => ({
+    title: "It’s a match! 💘",
+    body: `Bạn và ${name} đã thích nhau. Nhắn tin ngay nhé!`,
+    data: { type: "NEW_MATCH", matchId: match.id, userId: otherId },
+  });
+  void sendPush([targetId], matchPush(me?.displayName ?? "một người", userId));
+  void sendPush([userId], matchPush(card.displayName, targetId));
   return { matched: true, match: { id: match.id, createdAt: match.createdAt.toISOString(), user: card } };
 }
 
