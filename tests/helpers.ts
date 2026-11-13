@@ -17,6 +17,7 @@ process.env.DATABASE_URL = testDb;
 process.env.NODE_ENV = "test";
 process.env.OTP_DEBUG = "true"; // lấy mã OTP từ response thay vì email
 process.env.SMTP_HOST = ""; // không bao giờ gửi email thật khi test
+process.env.PUSH_DRY_RUN = "true"; // không bao giờ gửi push thật tới điện thoại khi test
 process.env.JWT_SECRET ??= "e2e-test-secret-e2e-test-secret-e2e-test-secret";
 process.env.RATE_LIMIT_ENABLED ??= "false"; // file rate-limit.test.ts tự bật lại
 
