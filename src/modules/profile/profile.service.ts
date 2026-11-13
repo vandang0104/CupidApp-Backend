@@ -141,7 +141,7 @@ export async function setMainPhoto(userId: string, photoId: string) {
 const defaultInterestedIn = (gender: Gender): Gender[] =>
   gender === "MALE" ? ["FEMALE"] : gender === "FEMALE" ? ["MALE"] : ["MALE", "FEMALE", "OTHER"];
 
-/** Bộ lọc mặc định tạo khi hồ sơ vừa đủ ngày sinh + giới tính: tuổi ±5, trong 15 km. */
+/** Bộ lọc mặc định tạo khi hồ sơ vừa đủ ngày sinh + giới tính: tuổi ±5 (trong khoảng 18–60 của thanh lọc 5.1), trong 15 km. */
 async function ensureDefaultPreferences(userId: string, birthDate: Date, gender: Gender) {
   const age = ageFromDate(birthDate);
   await prisma.preference.upsert({
@@ -150,7 +150,7 @@ async function ensureDefaultPreferences(userId: string, birthDate: Date, gender:
     create: {
       userId,
       minAge: Math.max(18, age - 5),
-      maxAge: Math.min(99, age + 5),
+      maxAge: Math.min(60, age + 5),
       maxDistanceKm: 15,
       interestedIn: defaultInterestedIn(gender),
     },

@@ -11,7 +11,8 @@ type Row = { id: string; age: number; distanceKm: number | null; compatibility: 
  * người không khớp giới tính / tuổi / chiều cao / khoảng cách / sở thích trong bộ lọc.
  *
  * Khoảng cách: Haversine giữa 2 toạ độ; toạ độ = GPS nếu có, không thì toạ độ thành phố.
- * Ai thiếu cả hai thì không lọc được khoảng cách (vẫn hiện, distanceKm = null).
+ * Tôi có vị trí mà ứng viên không có thì ứng viên bị ẩn (không biết họ ở đâu để lọc khoảng cách; chốt 13/11/2026).
+ * Tôi không có vị trí thì không lọc được khoảng cách: mọi người vẫn hiện, distanceKm = null.
  * Có lọc chiều cao thì người chưa nhập chiều cao (bỏ qua màn 4.5) không hiện; không lọc thì vẫn hiện.
  *
  * Điểm tương hợp (0–100) = 50 * tỉ lệ sở thích chung + 35 * độ gần + 15 * độ gần tuổi.
@@ -56,6 +57,7 @@ export async function discover(userId: string, limit: number, offset: number) {
         AND (cardinality(${filterIds}::int[]) = 0 OR EXISTS (
               SELECT 1 FROM user_interests ui
               WHERE ui.user_id = p.user_id AND ui.interest_id = ANY(${filterIds}::int[])))
+        AND (me.lat IS NULL OR COALESCE(p.latitude, c.latitude) IS NOT NULL)
         AND NOT EXISTS (SELECT 1 FROM swipes s WHERE s.swiper_id = ${userId}::uuid AND s.target_id = p.user_id)
         AND NOT EXISTS (SELECT 1 FROM blocks b
               WHERE (b.blocker_id = ${userId}::uuid AND b.blocked_id = p.user_id)
