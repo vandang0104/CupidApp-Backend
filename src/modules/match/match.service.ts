@@ -1,9 +1,7 @@
 import { HttpError } from "../../lib/http-error.js";
 import { prisma } from "../../lib/prisma.js";
-import { orderPair } from "../../lib/relationship.js";
+import { orderPair, otherOf } from "../../lib/relationship.js";
 import { loadCards } from "../users/user-card.js";
-
-const otherOf = (m: { userAId: string; userBId: string }, me: string) => (m.userAId === me ? m.userBId : m.userAId);
 
 /** Danh sách match còn hiệu lực, mới nhất trước. Kèm conversationId nếu hai người đã có hội thoại. */
 export async function listMatches(userId: string, limit: number, offset: number) {

@@ -3,6 +3,10 @@ import { prisma } from "./prisma.js";
 
 type Db = Pick<typeof prisma, "block" | "match" | "friendship">;
 
+/** Người kia trong một cặp (match, friendship, conversation). */
+export const otherOf = (pair: { userAId: string; userBId: string }, me: string) =>
+  pair.userAId === me ? pair.userBId : pair.userAId;
+
 /**
  * Bảng matches, friendships, conversations lưu mỗi cặp 1 dòng với userAId < userBId,
  * nên A–B và B–A luôn ra cùng một dòng.
@@ -28,4 +32,28 @@ export async function canChat(a: string, b: string, db: Db = prisma) {
   if (await findActiveMatch(a, b, db)) return true;
   const friendship = await db.friendship.findFirst({ where: { ...orderPair(a, b), status: "ACCEPTED" } });
   return friendship !== null;
+}
+
+/**
+ * Những người đang có quyền chat với `userId`: match còn hiệu lực hoặc bạn bè, trừ người có chặn.
+ * Dùng để phát trạng thái online/offline đúng người, và để xét phạm vi bảng tin.
+ */
+export async function chatPartnerIds(userId: string, db: Db = prisma): Promise<string[]> {
+  const [matches, friendships, blocks] = await Promise.all([
+    db.match.findMany({
+      where: { unmatchedAt: null, OR: [{ userAId: userId }, { userBId: userId }] },
+      select: { userAId: true, userBId: true },
+    }),
+    db.friendship.findMany({
+      where: { status: "ACCEPTED", OR: [{ userAId: userId }, { userBId: userId }] },
+      select: { userAId: true, userBId: true },
+    }),
+    db.block.findMany({
+      where: { OR: [{ blockerId: userId }, { blockedId: userId }] },
+      select: { blockerId: true, blockedId: true },
+    }),
+  ]);
+  const blocked = new Set(blocks.map((b) => (b.blockerId === userId ? b.blockedId : b.blockerId)));
+  const ids = new Set([...matches, ...friendships].map((pair) => otherOf(pair, userId)));
+  return [...ids].filter((id) => !blocked.has(id));
 }

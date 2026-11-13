@@ -1,0 +1,116 @@
+// Socket.IO: kênh realtime cho chat (tin mới, đã xem, đang gõ, online/offline).
+//
+// Nguyên tắc: client GỬI qua REST (POST /conversations/:id/messages), server PHÁT qua socket.
+// Socket chỉ nhận từ client hai sự kiện nhẹ là typing:start / typing:stop.
+//
+// Mỗi người dùng có một room `user:<id>`; một người mở app trên nhiều máy thì mọi máy đều nằm trong room đó,
+// nên emitToUser() tới được tất cả. Online = còn ít nhất 1 kết nối (đếm trong bộ nhớ, không lưu DB).
+import type { Server as HttpServer } from "node:http";
+import { Server, type Socket } from "socket.io";
+import { HttpError } from "../lib/http-error.js";
+import { prisma } from "../lib/prisma.js";
+import { canChat, chatPartnerIds } from "../lib/relationship.js";
+import { authenticate } from "../middlewares/auth.js";
+
+type SocketData = { userId: string };
+
+let io: Server<any, any, any, SocketData> | null = null;
+
+/** Số kết nối đang mở của từng người. Không có trong Map = offline. */
+const connections = new Map<string, number>();
+
+export const userRoom = (userId: string) => `user:${userId}`;
+export const isOnline = (userId: string) => (connections.get(userId) ?? 0) > 0;
+
+/** Phát một sự kiện tới mọi máy của một người. Không có io (vd script chạy rời) thì bỏ qua. */
+export function emitToUser(userId: string, event: string, payload: unknown) {
+  io?.to(userRoom(userId)).emit(event, payload);
+}
+
+const TypingPayload = (conversationId: unknown) => (typeof conversationId === "string" ? conversationId : null);
+
+export function initSocket(server: HttpServer) {
+  io = new Server<any, any, any, SocketData>(server, {
+    cors: { origin: "*" }, // app Android không cần CORS; để mở cho trang web test nếu có
+    // Caddy giữ kết nối WebSocket lâu; ping định kỳ để phát hiện máy mất mạng đột ngột.
+    pingInterval: 25_000,
+    pingTimeout: 20_000,
+  });
+
+  // Xác thực lúc bắt tay: client gửi { auth: { token: "<accessToken>" } }. Sai thì nhận connect_error.
+  io.use(async (socket, next) => {
+    try {
+      const token = socket.handshake.auth?.token;
+      socket.data.userId = await authenticate(typeof token === "string" ? token : undefined);
+      next();
+    } catch (err) {
+      const code = err instanceof HttpError ? err.code : "INVALID_TOKEN";
+      const error = new Error(code) as Error & { data?: unknown };
+      error.data = { code, message: err instanceof Error ? err.message : "Không xác thực được" };
+      next(error);
+    }
+  });
+
+  io.on("connection", (socket) => void onConnection(socket));
+  return io;
+}
+
+async function onConnection(socket: Socket<any, any, any, SocketData>) {
+  const { userId } = socket.data;
+  await socket.join(userRoom(userId));
+
+  const count = (connections.get(userId) ?? 0) + 1;
+  connections.set(userId, count);
+  if (count === 1) void broadcastPresence(userId, true);
+
+  // Người dùng đang gõ trong hội thoại: chuyển cho người kia nếu còn quyền chat.
+  socket.on("typing:start", (payload: { conversationId?: unknown } | undefined) => void relayTyping(userId, payload?.conversationId, true));
+  socket.on("typing:stop", (payload: { conversationId?: unknown } | undefined) => void relayTyping(userId, payload?.conversationId, false));
+
+  socket.on("disconnect", () => {
+    const left = (connections.get(userId) ?? 1) - 1;
+    if (left > 0) {
+      connections.set(userId, left);
+      return;
+    }
+    connections.delete(userId);
+    void broadcastPresence(userId, false);
+  });
+}
+
+/** Báo online/offline cho những người đang có quyền chat với người này (match hoặc bạn bè, không chặn). */
+async function broadcastPresence(userId: string, online: boolean) {
+  try {
+    const lastActiveAt = new Date();
+    if (!online) await prisma.user.update({ where: { id: userId }, data: { lastActiveAt } });
+    const partners = await chatPartnerIds(userId);
+    const payload = { userId, online, lastActiveAt: lastActiveAt.toISOString() };
+    for (const id of partners) emitToUser(id, "presence", payload);
+  } catch (err) {
+    console.error("[socket] presence lỗi:", err);
+  }
+}
+
+async function relayTyping(userId: string, rawConversationId: unknown, isTyping: boolean) {
+  try {
+    const conversationId = TypingPayload(rawConversationId);
+    if (!conversationId) return;
+    const conv = await prisma.conversation.findUnique({
+      where: { id: conversationId },
+      select: { userAId: true, userBId: true },
+    });
+    if (!conv || (conv.userAId !== userId && conv.userBId !== userId)) return;
+    const otherId = conv.userAId === userId ? conv.userBId : conv.userAId;
+    if (!(await canChat(userId, otherId))) return;
+    emitToUser(otherId, "typing", { conversationId, userId, isTyping });
+  } catch (err) {
+    console.error("[socket] typing lỗi:", err);
+  }
+}
+
+/** Đóng mọi kết nối (dùng khi tắt server). */
+export function closeSocket() {
+  io?.close();
+  io = null;
+  connections.clear();
+}
