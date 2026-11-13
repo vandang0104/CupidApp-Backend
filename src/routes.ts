@@ -6,6 +6,7 @@ import { discoverRouter } from "./modules/discover/discover.routes.js";
 import { friendsRouter } from "./modules/friends/friends.routes.js";
 import { blockRouter, matchRouter } from "./modules/match/match.routes.js";
 import { devicesRouter, notificationsRouter } from "./modules/notifications/notifications.routes.js";
+import { commentsRouter, feedRouter, postsRouter } from "./modules/posts/posts.routes.js";
 import { meRouter } from "./modules/profile/profile.routes.js";
 import { swipeRouter } from "./modules/swipe/swipe.routes.js";
 import { usersRouter } from "./modules/users/users.routes.js";
@@ -25,4 +26,7 @@ apiRouter.use("/conversations", conversationsRouter);
 apiRouter.use("/chat", chatRouter);
 apiRouter.use("/notifications", notificationsRouter);
 apiRouter.use("/friends", friendsRouter);
+apiRouter.use("/posts", postsRouter);
+apiRouter.use("/feed", feedRouter);
+apiRouter.use("/comments", commentsRouter);
 apiRouter.use(catalogRouter); // /cities, /interests

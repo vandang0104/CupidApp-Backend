@@ -35,8 +35,9 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
 
   // Lỗi upload file (multer), vd ảnh quá lớn.
   if (err instanceof multer.MulterError) {
-    const code = err.code === "LIMIT_FILE_SIZE" ? "FILE_TOO_LARGE" : "UPLOAD_ERROR";
-    const message = err.code === "LIMIT_FILE_SIZE" ? "Ảnh quá lớn" : "Upload file không hợp lệ";
+    const tooMany = err.code === "LIMIT_FILE_COUNT" || err.code === "LIMIT_UNEXPECTED_FILE";
+    const code = err.code === "LIMIT_FILE_SIZE" ? "FILE_TOO_LARGE" : tooMany ? "TOO_MANY_FILES" : "UPLOAD_ERROR";
+    const message = err.code === "LIMIT_FILE_SIZE" ? "Ảnh quá lớn" : tooMany ? "Quá nhiều file hoặc sai tên field" : "Upload file không hợp lệ";
     res.status(400).json({ error: { code, message } });
     return;
   }
