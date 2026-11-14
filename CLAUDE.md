@@ -55,14 +55,16 @@ Phía Android gọi API bằng Retrofit + OkHttp và `socket.io-client-java`. Em
 - `api` (build từ `Dockerfile`, giới hạn 300 MB): khi khởi động tự chạy `prisma migrate deploy` rồi mới chạy server. Dùng ~110 MB RAM.
 - `db` (`postgres:17-alpine`, giới hạn 256 MB, không mở cổng ra ngoài): dữ liệu trong volume `cupid_db_data`.
 
-`~/cupid/.env` trên server (không có trong git, quyền 600, bản sao lưu `.env.bak`) chứa: `COMPOSE_FILE=docker-compose.prod.yml`, `POSTGRES_PASSWORD` (sinh trên VPS), `JWT_SECRET` (sinh trên VPS, khác máy dev), `OTP_DEBUG`, `CLOUDINARY_URL`, `SMTP_HOST/PORT/USER/PASS`, `MAIL_FROM` (chép từ `.env` máy dev qua SSH ngày 30/10). Service `api` nhận các biến này qua `env_file: .env`. Secret mới thêm vào đây rồi `docker compose up -d`. Server đọc repo bằng deploy key read-only `~/.ssh/cupid_deploy`. Bản `whoami` cũ để ở `~/cupid-whoami-old` (xóa được).
+`~/cupid/.env` trên server (không có trong git, quyền 600, bản sao lưu `.env.bak`) chứa: `COMPOSE_FILE=docker-compose.prod.yml`, `POSTGRES_PASSWORD` (sinh trên VPS), `JWT_SECRET` (sinh trên VPS, khác máy dev), `OTP_DEBUG`, `CLOUDINARY_URL`, `SMTP_HOST/PORT/USER/PASS`, `MAIL_FROM` (chép từ `.env` máy dev qua SSH ngày 30/10), `FIREBASE_SERVICE_ACCOUNT` (base64 file service account, thêm 13/11 qua stdin SSH). Service `api` nhận các biến này qua `env_file: .env`. Secret mới thêm vào đây rồi `docker compose up -d`. Server đọc repo bằng deploy key read-only `~/.ssh/cupid_deploy`. Bản `whoami` cũ để ở `~/cupid-whoami-old` (xóa được).
 
-**Deploy bản mới:** `ssh ...` → `cd ~/cupid && git pull && docker compose up -d --build` (chỉ khi `package-lock.json` đổi mới phải cài lại thư viện: đo 11/11 mất 753 giây, `npm ci` 5,5 phút, load VPS lên ~14 và SSH có lúc timeout; build lại không đổi gì ~20 giây; sửa code ~140 giây (đo 07/11, biên dịch 104 giây); thêm migration chưa đo trên VPS. Lúc build nặng API cũ vẫn chạy nhưng rất chậm, `/health` có lúc 14 giây; lúc thay container API ngừng khoảng 30–40 giây (Caddy trả 502). Nên chạy bằng `nohup` trên server để mất SSH không ảnh hưởng) → `docker image prune -f` để dọn image cũ (không làm mất cache build; đừng chạy `docker builder prune` vì lệnh đó xóa cache).
+**Deploy bản mới:** `ssh ...` → `cd ~/cupid && git pull && docker compose up -d --build` (chỉ khi `package-lock.json` đổi mới phải cài lại thư viện: đo 11/11 mất 753 giây, `npm ci` 5,5 phút, load VPS lên ~14 và SSH có lúc timeout; build lại không đổi gì ~20 giây; sửa code ~140 giây (đo 07/11, biên dịch 104 giây); thêm migration: 524 giây đo 13/11 (GĐ3); sửa code nhiều file: 288 giây (13/11, GĐ4). **Đổi `package.json` dù chỉ thêm script cũng làm `npm ci` chạy lại** (13/11: 784 giây), vì `COPY package.json` nằm trước `npm ci` trong Dockerfile. Lúc build nặng API cũ vẫn chạy nhưng rất chậm, `/health` có lúc 14 giây; lúc thay container API ngừng khoảng 30–40 giây (Caddy trả 502). Nên chạy bằng `nohup` trên server để mất SSH không ảnh hưởng) → `docker image prune -f` để dọn image cũ (không làm mất cache build; đừng chạy `docker builder prune` vì lệnh đó xóa cache).
 
 **Lưu ý vận hành:**
 - VM bật **auto-shutdown mỗi đêm** để tiết kiệm credit và **không tự bật lại**. Nếu không SSH hay gọi API được, khả năng cao là máy đang tắt: nhờ người dùng vào Azure Portal bấm Start. Phải tắt auto-shutdown trong tuần báo cáo.
 - RAM chỉ ~842 MB. Build image nặng trên server có thể chậm; cân nhắc giới hạn bộ nhớ cho PostgreSQL và tránh chạy nhiều thứ cùng lúc.
 - Không đưa file `.pem`, `.env` hay bất kỳ secret nào vào git.
+- **Backup DB** (13/11): `~/cupid/scripts/backup-db.sh` chạy cron 12:30 hằng ngày (giờ VM thường bật), giữ 7 bản ở `~/backups`; đã thử khôi phục vào DB tạm thành công. Log container giới hạn 3 × 10 MB.
+- **Sau mỗi lần deploy:** `BASE_URL=https://cupid-nhom5.eastasia.cloudapp.azure.com npx tsx tests/smoke-remote.ts` từ máy dev (13 bước, tạo 3 tài khoản tạm `smoke-*@test.cupid.dev` rồi xóa bằng lệnh script in ra, so số user trước/sau; VPS hiện có 66 user).
 
 ## Quyết định đã chốt
 
@@ -72,6 +74,9 @@ Phía Android gọi API bằng Retrofit + OkHttp và `socket.io-client-java`. Em
 - Dùng Caddy thay cho Nginx + certbot.
 - Backend nằm ở repo riêng (thư mục này), tách khỏi repo Android.
 - Luật chat: match **hoặc** bạn bè (xem mục Phạm vi chức năng).
+- **Chốt 13/11/2026 (4 câu hỏi mở):** (1) ảnh hồ sơ demo phương án B: ảnh chân dung 256 px từ xsgames.co (nguồn Unsplash) tải lên Cloudinary `cupid/demo/uit-NN-P`, public_id cố định; (2) ứng viên không có vị trí **bị ẩn** khi người xem có vị trí; (3) tuổi tối đa mặc định `min(60, tuổi + 5)`; (4) bảng tin = bài của mình + bạn bè + người đang match (`chatPartnerIds`).
+- Gửi tin qua REST, nhận qua socket; tin nhắn chỉ push, không lưu `notifications`.
+- Tìm kiếm không dấu bằng extension `unaccent` (migration `search_unaccent`).
 
 ## Phạm vi chức năng
 
@@ -123,7 +128,7 @@ Figma: `https://www.figma.com/design/BrpoUnpgqs9M3rz2KIgawR` (đọc bằng Figm
 
 **Mốc:** 8/11 demo nội bộ luồng đăng ký → tạo profile → swipe → match · 15/11 xong toàn bộ P0 · 23/11 đóng băng tính năng.
 
-## Tiến độ (cập nhật 30/10/2026)
+## Tiến độ (cập nhật 13/11/2026)
 
 - [x] VPS + Docker + tên miền + HTTPS; backend thật thay `whoami` (14/10)
 - [x] ERD + dựng project Express/TS/Prisma (14/10)
@@ -132,9 +137,14 @@ Figma: `https://www.figma.com/design/BrpoUnpgqs9M3rz2KIgawR` (đọc bằng Figm
 - [x] Seed: thành phố + sở thích có sẵn nằm trong migration `reference_data` (tự có ở mọi môi trường); 24 người mẫu bằng `src/scripts/seed-demo.ts` (email `demoXX@cupid.dev`, mật khẩu `Cupid123`).
 - [x] Cloudinary (cloud `hle4nucd`) và Gmail SMTP (`24521974@gm.uit.edu.vn`, App Password) đã cấu hình ở `.env` local và VPS, đã test thật. **`OTP_DEBUG=true` trên VPS để Android test: phải đổi thành false trước khi demo cho thầy.**
 - [x] Dockerfile dùng được cache (06/11): ghim digest ảnh gốc, thư viện chỉ cài 1 lần ở giai đoạn `deps`. Chỉ khi `package-lock.json` đổi mới cài lại. Đã deploy VPS 06/11 (commit `616a0e0`): 172 giây vì `npm ci` lấy được cache cũ, trước đó ~27 phút; image 762 MB. Lần sửa code 07/11 (commit `9d9dc2e`) mất 140 giây.
-- [ ] Service `api` trong `docker-compose.yml` local; README cho 2 bạn Android.
+- [x] README.md cho nhóm (13/11). Service `api` trong `docker-compose.yml` local vẫn chưa có (chạy `npm run dev` ngoài Docker).
 - [x] **Giai đoạn 1 (11/11):** `POST /swipes`, `GET /swipes/history`, `GET/DELETE /matches`, `POST/DELETE/GET /blocks`, `GET /users/:id`. Luật quan hệ dùng chung ở `src/lib/relationship.ts` (`orderPair`, `isBlockedEither`, `canChat`); thẻ người dùng chung `loadCards` ở `src/modules/users/user-card.ts`. Bàn giao Android: `docs/android-swipe-match.md`. Đã cài sẵn `socket.io`, `firebase-admin`, `express-rate-limit` cho giai đoạn 2 và 4.
-- [ ] Kế hoạch phần còn lại (lập 11/11, file `C:\Users\makid\Desktop\CupidApp_KeHoach_ConLai.xlsx`): GĐ2 16–22/11 chat + Socket.IO + FCM; GĐ3 23–27/11 tìm kiếm, kết bạn, bài viết; GĐ4 28–29/11 hardening + seed demo; 30/11–05/12 báo cáo, slide, demo.
+- [x] **Giai đoạn 2 (13/11, deploy VPS, smoke 13/13):** Socket.IO (`src/realtime/socket.ts`: auth qua `authenticate()`, room `user:<id>`, presence, typing), chat REST (`src/modules/chat/`: hội thoại, tin TEXT/IMAGE, seen, ảnh chat, con trỏ `before`), push FCM (`src/lib/push.ts`, dryRun, xóa token hỏng), `POST/DELETE /me/devices`, `GET /notifications`, `POST /notifications/read`. Bàn giao: `docs/android-chat-push.md`.
+- [x] **Giai đoạn 3 (13/11, deploy VPS):** `GET /users/search` (UID / tên không dấu), kết bạn (`src/modules/friends/`, lời mời 2 chiều có advisory lock), bài viết (`src/modules/posts/`: feed, bình luận, cảm xúc, thông báo). `GET /users/:id` thêm `friendStatus`. Bàn giao: `docs/android-social.md`.
+- [x] **Giai đoạn 4 (13/11, deploy VPS):** rate limit (`src/middlewares/rate-limit.ts`, `RATE_LIMIT_ENABLED`), giới hạn log Docker, backup cron + thử khôi phục, seed quan hệ demo `src/scripts/seed-uit-social.ts` (test ở máy dev, **chưa chạy VPS**), Postman 63 request, README, giáo trình `docs/giao-trinh/` 12 chương.
+- [x] **Bộ test e2e** `npm run test:e2e` (node:test + tsx, 10 file, 51 test, ~45 giây): cần `TEST_DATABASE_URL` (DB riêng, tên có chữ test). Docker Desktop tắt thì dùng `embedded-postgres` cài trong scratchpad (xem `docs/giao-trinh/10-test.md`). Test luôn tắt SMTP, bật `PUSH_DRY_RUN`, tắt rate limit (file rate-limit.test.ts tự bật).
+- [ ] **Chờ người dùng quyết (ghi 13/11):** chạy seed demo lên VPS (`docker compose exec -T api node dist/scripts/seed-uit-social.js` rồi `… --photos`); đổi `OTP_DEBUG=false` trước demo; tắt auto-shutdown Azure từ 30/11; khôi phục hay commit xóa `docs/android-man-4.5-chieu-cao.md` (đang bị xóa ở working copy, chưa commit); gửi 2 file bàn giao mới cho Android; thêm UptimeRobot cho `/health`.
+- Kế hoạch gốc: `C:\Users\makid\Desktop\CupidApp_KeHoach_ConLai.xlsx` (sheet Task đã cập nhật trạng thái 13/11).
 
 ## Quy ước code
 
@@ -148,3 +158,6 @@ Figma: `https://www.figma.com/design/BrpoUnpgqs9M3rz2KIgawR` (đọc bằng Figm
 - Schema Zod import `z` từ `src/lib/zod.ts` (đã bật `.openapi()` và thông báo tiếng Việt), không import thẳng từ `"zod"`.
 - Route cần đăng nhập dùng middleware `requireAuth`; lấy id người dùng bằng `currentUserId(res)`.
 - Token: access = JWT 15 phút (`jose`); refresh = chuỗi ngẫu nhiên, DB lưu sha256, xoay vòng mỗi lần `/auth/refresh`. Mật khẩu hash bằng `bcryptjs`.
+- Luật cặp đôi dùng chung ở `src/lib/relationship.ts` (`orderPair`, `isBlockedEither`, `canChat`, `chatPartnerIds`); thẻ người `loadCards` ở `src/modules/users/user-card.ts`. Phát socket qua `emitToUser()` của `src/realtime/socket.ts`; push qua `sendPush()` / `notify()` (không await, không ném lỗi).
+- Danh sách: `{ items, hasMore }` với `limit`/`offset` (lấy `limit + 1`); tin nhắn và feed dùng con trỏ `before` + `nextCursor` (so `createdAt` rồi `id`).
+- Commit: message tiếng Việt, mỗi commit một việc và tự `tsc` được; `git add` từng file; không ghi công Claude. Kiểm tra `tsc` của từng commit bằng worktree tạm nếu tách commit sau khi code.
