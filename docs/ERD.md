@@ -225,7 +225,7 @@ erDiagram
 
 **Cặp 2 người lưu theo thứ tự `user_a_id < user_b_id`.** Áp dụng cho `matches`, `friendships`, `conversations`. A–B và B–A được lưu thành cùng một dòng, nên ràng buộc unique chặn được trùng lặp ngay trong DB, kể cả khi 2 request tới cùng lúc. Code backend cần một hàm nhỏ `orderPair(a, b)` để sắp thứ tự trước khi đọc/ghi.
 
-**Match được tạo thế nào.** Khi A like B: ghi `swipes`, rồi kiểm tra B đã like A chưa (index `swipes(target_id, action)`). Nếu B đã like A thì tạo `matches` và `conversations` trong cùng một transaction, rồi gửi push `NEW_MATCH` cho cả hai.
+**Match được tạo thế nào.** Khi A like B: ghi `swipes`, rồi kiểm tra B đã like A chưa (index `swipes(target_id, action)`). Nếu B đã like A thì tạo `matches` + 2 dòng `notifications` (NEW_MATCH) trong cùng một transaction (có advisory lock theo cặp để hai người like cùng lúc không mất match), rồi gửi push `NEW_MATCH` cho cả hai. `conversations` chỉ được tạo khi một bên bấm "Nhắn tin" (`POST /conversations`). Code: `src/modules/swipe/swipe.service.ts`.
 
 **Gợi ý đối tượng** lấy từ `profiles` và loại những người sau:
 - chính mình;
@@ -248,10 +248,10 @@ Kết quả được sắp xếp theo điểm tương hợp 0–100, tính lúc 
 
 **Token và OTP chỉ lưu hash.** Nếu DB bị lộ thì cũng không dùng được refresh token hay OTP. Đổi mật khẩu sẽ thu hồi toàn bộ refresh token của user.
 
-**Tìm kiếm theo UID hoặc tên tài khoản (P1):** UID là `users.id`, tên tài khoản là `users.username` (unique). Kết quả loại người có liên quan tới mình trong `blocks` (theo cả hai chiều).
+**Tìm kiếm theo UID hoặc tên tài khoản (P1):** UID là `users.id`, tên tài khoản là `users.username` (unique); tìm cả theo `profiles.display_name`, không phân biệt hoa thường và dấu nhờ extension `unaccent` (migration `search_unaccent`). Kết quả loại người có liên quan tới mình trong `blocks` (theo cả hai chiều). Code: `src/modules/users/users.search.ts`.
 
 ## Ngoài phạm vi schema hiện tại
 
 - Video call (P2) dùng SDK phía Android, backend không cần bảng riêng.
 - Chưa có báo cáo vi phạm (report user) và xóa tài khoản. Thêm sau nếu cần.
-- Quyền xem bài viết (ai thấy bài của ai) chưa chốt. Tạm hiểu là bạn bè + người đã match. Không cần bảng mới.
+- Quyền xem bài viết (chốt 13/11/2026): bảng tin = bài của mình + bạn bè + người đang match (cùng luật `chatPartnerIds` với chat); bài rời và bài trên hồ sơ xem được nếu không có chặn. Không cần bảng mới.

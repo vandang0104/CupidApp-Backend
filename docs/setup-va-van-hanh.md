@@ -535,6 +535,8 @@ Trong `psql`: `\dt` liệt kê bảng, `SELECT * FROM users LIMIT 5;` xem dữ l
 
 ### 9.7. Sao lưu và khôi phục DB
 
+> Từ 13/11/2026 có script `scripts/backup-db.sh` chạy cron 12:30 hằng ngày (giữ 7 bản ở `~/backups`), đã thử khôi phục vào DB tạm thành công. Quy trình đầy đủ: [giao-trinh/02-docker-vps-deploy.md mục 6](giao-trinh/02-docker-vps-deploy.md#6-backup-và-khôi-phục). Lệnh tay bên dưới vẫn đúng.
+
 ```bash
 # Sao lưu ra file
 docker compose exec -T db pg_dump -U cupid cupid > ~/backup_$(date +%F).sql

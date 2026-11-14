@@ -1,6 +1,8 @@
 # Giải thích code API CupidApp
 
-Tài liệu đi qua toàn bộ code trong `src/` (khoảng 1.900 dòng, tính tới commit `02ae9d5`): cách một request chạy, mỗi file làm gì, mỗi luồng nghiệp vụ hoạt động thế nào và **tại sao** viết như vậy.
+Tài liệu đi qua code của **giai đoạn chấm giữa kỳ** (Auth, Hồ sơ, Danh mục, Khám phá; khoảng 1.900 dòng, tính tới commit `02ae9d5`): cách một request chạy, mỗi file làm gì, mỗi luồng nghiệp vụ hoạt động thế nào và **tại sao** viết như vậy.
+
+> **Cập nhật 13/11/2026:** các module thêm sau (vuốt / match / chặn, chat realtime, push FCM, thông báo, kết bạn, tìm kiếm, bài viết, rate limit, test) được giảng ở [giao-trinh/README.md](giao-trinh/README.md) (12 chương). Bảng mã lỗi và endpoint đầy đủ: [giao-trinh/12-bang-tra-cuu.md](giao-trinh/12-bang-tra-cuu.md). Mục 1 và 10 dưới đây đã bổ sung, mục 12 ghi lại tình trạng cũ.
 
 - Danh sách endpoint, field và ví dụ: xem Swagger tại `https://cupid-nhom5.eastasia.cloudapp.azure.com/docs`.
 - Cấu trúc database: xem [ERD.md](ERD.md).
@@ -25,17 +27,27 @@ src/
 │  ├─ http-error.ts          Lớp lỗi nghiệp vụ HttpError
 │  ├─ security.ts            Mật khẩu, OTP, JWT, refresh token
 │  ├─ mailer.ts              Gửi email OTP
-│  └─ cloudinary.ts          Upload / xóa ảnh
+│  ├─ cloudinary.ts          Upload / xóa ảnh
+│  ├─ relationship.ts        (GĐ1) Luật cặp đôi: orderPair, isBlockedEither, canChat, chatPartnerIds
+│  └─ push.ts                (GĐ2) Push FCM qua firebase-admin
 ├─ middlewares/
-│  ├─ auth.ts                requireAuth: bắt buộc đăng nhập
+│  ├─ auth.ts                authenticate(token) + requireAuth: bắt buộc đăng nhập (REST và socket dùng chung)
+│  ├─ rate-limit.ts          (GĐ4) Giới hạn đăng nhập / OTP theo IP
 │  └─ error-handler.ts       Đổi mọi lỗi thành JSON cùng một dạng
+├─ realtime/socket.ts        (GĐ2) Socket.IO: xác thực, room user:<id>, online / typing, emitToUser()
 ├─ modules/                  Mỗi tính năng một thư mục
 │  ├─ health/                GET /health
 │  ├─ auth/                  Đăng ký, đăng nhập, token, mật khẩu
 │  ├─ profile/               Hồ sơ, ảnh, sở thích, vị trí, bộ lọc
 │  ├─ catalog/               Danh mục tỉnh/thành, sở thích
-│  └─ discover/              Gợi ý người cho màn Khám phá
-├─ scripts/seed-demo.ts      Tạo 24 người dùng mẫu
+│  ├─ discover/              Gợi ý người cho màn Khám phá
+│  ├─ swipe/, match/         (GĐ1) Vuốt, match, chặn
+│  ├─ users/                 (GĐ1, GĐ3) Thẻ người dùng chung, hồ sơ người khác, tìm kiếm
+│  ├─ chat/                  (GĐ2) Hội thoại, tin nhắn, seen, ảnh chat
+│  ├─ notifications/         (GĐ2) FCM token, danh sách thông báo, notify()
+│  ├─ friends/               (GĐ3) Kết bạn
+│  └─ posts/                 (GĐ3) Bài viết, bảng tin, bình luận, cảm xúc
+├─ scripts/                  seed-demo.ts (24 người), seed-uit.ts (40 người quanh UIT), seed-uit-social.ts (match, chat, bạn bè, bài viết)
 └─ generated/prisma/         Code Prisma tự sinh (không commit)
 ```
 
@@ -513,6 +525,8 @@ Trọng số là lựa chọn của nhóm. Muốn đổi chỉ cần sửa 3 h�
 | 500 | `INTERNAL_ERROR` | Lỗi server (xem `docker compose logs api`) |
 | 503 | `UPLOAD_NOT_CONFIGURED` | Server chưa cấu hình Cloudinary |
 
+Mã lỗi của các module thêm sau (`CHAT_NOT_ALLOWED`, `ALREADY_SWIPED`, `TOO_MANY_REQUESTS`, …): xem [giao-trinh/12-bang-tra-cuu.md](giao-trinh/12-bang-tra-cuu.md).
+
 ---
 
 ## 11. Thêm một endpoint mới (công thức)
@@ -535,7 +549,9 @@ Ví dụ: `GET /api/v1/users/{id}`, xem hồ sơ người khác.
 
 ---
 
-## 12. Giới hạn hiện tại và việc còn lại
+## 12. Giới hạn hiện tại và việc còn lại (tình trạng 30/10/2026, đã làm xong 13/11)
+
+> Rate limit, swipe / match / chat đã có từ 13/11/2026. Việc còn lại thực sự: tắt `OTP_DEBUG` trước demo, seed demo cuối lên VPS. Xem mục Tiến độ trong `CLAUDE.md`.
 
 | Vấn đề | Ảnh hưởng | Dự kiến |
 |---|---|---|
