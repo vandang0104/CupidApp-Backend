@@ -16,6 +16,7 @@ Backend cho app hẹn hò **CupidApp** (Android). Node.js + TypeScript + Express
 
 | Việc | Đọc |
 |---|---|
+| **Bắt đầu từ đây**: bối cảnh, app đang ở đâu, việc còn lại theo thứ tự, cách dựng socket và FCM | [docs/android-doc-dau-tien.md](docs/android-doc-dau-tien.md) |
 | Danh sách endpoint, body, response, mã lỗi | Swagger ở link trên (bấm **Authorize**, dán `accessToken`) |
 | Vuốt, match, chặn, xem hồ sơ người khác | [docs/android-swipe-match.md](docs/android-swipe-match.md) |
 | Chat realtime (socket), push FCM, thông báo | [docs/android-chat-push.md](docs/android-chat-push.md) |
