@@ -5,6 +5,9 @@
 // Tạo 3 tài khoản tạm `smoke-<mã>-N@test.cupid.dev` (server phải bật OTP_DEBUG=true để lấy mã OTP từ response),
 // chạy xuyên các luồng chính, in PASS / FAIL từng bước. Script này KHÔNG xóa được tài khoản (API không có
 // xóa tài khoản): xóa bằng lệnh in ra ở cuối (chạy trong container api trên VPS).
+//
+// Thêm ADMIN_EMAIL + ADMIN_PASSWORD (biến môi trường, không in ra) để chạy các bước của web admin:
+// phân quyền, khóa / mở khóa một tài khoản tạm (403 ACCOUNT_LOCKED ở REST, login, socket).
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { io as ioc, type Socket } from "socket.io-client";
@@ -220,6 +223,55 @@ async function main() {
     assert.equal(r400.body.error.code, "VALIDATION_ERROR");
     ok(await a.api.call("GET", "/khong-co"), 404);
   });
+
+  await step("Web admin: /admin và /admin/users trả HTML, file JS / CSS 200", async () => {
+    for (const path of ["/admin", "/admin/users"]) {
+      const res = await fetch(`${BASE_URL}${path}`);
+      assert.equal(res.status, 200, path);
+      assert.match(await res.text(), /<div id="root">/);
+    }
+    const html = await (await fetch(`${BASE_URL}/admin/`)).text();
+    const assets = [...html.matchAll(/(?:src|href)="(\/admin\/assets\/[^"]+)"/g)].map((m) => m[1]!);
+    assert.ok(assets.length >= 2, "thiếu file JS / CSS");
+    for (const a of assets) assert.equal((await fetch(`${BASE_URL}${a}`)).status, 200, a);
+  });
+
+  const { ADMIN_EMAIL, ADMIN_PASSWORD } = process.env;
+  if (ADMIN_EMAIL && ADMIN_PASSWORD) {
+    const adminApi = new Api();
+    await step("Admin: đăng nhập, /admin/me 200, người thường 403 FORBIDDEN, stats", async () => {
+      const login = await adminApi.call("POST", "/auth/login", { email: ADMIN_EMAIL, password: ADMIN_PASSWORD });
+      ok(login, 200);
+      adminApi.token = login.body.accessToken;
+      ok(await adminApi.call("GET", "/admin/me"), 200);
+      const forbidden = await a.api.call("GET", "/admin/me");
+      ok(forbidden, 403);
+      assert.equal(forbidden.body.error.code, "FORBIDDEN");
+      const stats = await adminApi.call("GET", "/admin/stats?days=30");
+      ok(stats, 200);
+      assert.equal(stats.body.signups.length, 30);
+      const found = await adminApi.call("GET", `/admin/users?q=${encodeURIComponent(c.email)}`);
+      assert.equal(found.body.items[0]?.id, c.id);
+    });
+
+    await step("Admin khóa tài khoản tạm → 403 ACCOUNT_LOCKED (REST, login, socket) → mở khóa → đăng nhập lại", async () => {
+      ok(await adminApi.call("POST", `/admin/users/${c.id}/lock`, { reason: "smoke test" }), 200);
+      const me = await c.api.call("GET", "/me");
+      ok(me, 403);
+      assert.equal(me.body.error.code, "ACCOUNT_LOCKED");
+      assert.equal(me.body.error.details.reason, "smoke test");
+      const login = await new Api().call("POST", "/auth/login", { email: c.email, password: PASSWORD });
+      ok(login, 403);
+      assert.equal(login.body.error.code, "ACCOUNT_LOCKED");
+      const sc = socket(c.token);
+      await assert.rejects(sc.connected, (e: any) => e.message === "ACCOUNT_LOCKED");
+      sc.s.close();
+      ok(await adminApi.call("POST", `/admin/users/${c.id}/unlock`), 200);
+      ok(await new Api().call("POST", "/auth/login", { email: c.email, password: PASSWORD }), 200);
+    });
+  } else {
+    console.log("BỎ QUA  các bước admin (chưa đặt ADMIN_EMAIL / ADMIN_PASSWORD)");
+  }
 
   sa.s.close();
   console.log(`\nKết quả: ${passed} PASS, ${failed} FAIL`);
