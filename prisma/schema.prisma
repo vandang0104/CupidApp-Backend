@@ -78,6 +78,9 @@ model User {
   passwordHash String    @map("password_hash")
   role         Role      @default(USER)
   lastActiveAt DateTime? @map("last_active_at")
+  // Admin khóa tài khoản: khác null = bị khóa (không đăng nhập được, ẩn khỏi mọi người). Xem src/modules/admin.
+  lockedAt     DateTime? @map("locked_at")
+  lockedReason String?   @map("locked_reason")
   createdAt    DateTime  @default(now()) @map("created_at")
   updatedAt    DateTime  @updatedAt @map("updated_at")
 
