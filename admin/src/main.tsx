@@ -6,6 +6,8 @@ import { Layout } from "./components/Layout";
 import { Loading, UiProvider } from "./components/ui";
 import { DashboardPage } from "./pages/DashboardPage";
 import { LoginPage } from "./pages/LoginPage";
+import { MatchesPage } from "./pages/MatchesPage";
+import { PostsPage } from "./pages/PostsPage";
 import { UserDetailPage } from "./pages/UserDetailPage";
 import { UsersPage } from "./pages/UsersPage";
 import "./styles.css";
@@ -20,6 +22,8 @@ function App() {
         <Route path="/" component={DashboardPage} />
         <Route path="/users" component={UsersPage} />
         <Route path="/users/:id">{(params) => <UserDetailPage id={params.id} />}</Route>
+        <Route path="/posts" component={PostsPage} />
+        <Route path="/matches" component={MatchesPage} />
         <Route>
           <Redirect to="/" />
         </Route>
