@@ -51,6 +51,7 @@ export async function discover(userId: string, limit: number, offset: number) {
       CROSS JOIN me
       WHERE p.user_id <> ${userId}::uuid
         AND p.birth_date IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM users lu WHERE lu.id = p.user_id AND lu.locked_at IS NOT NULL)
         AND p.gender = ANY(${pref.interestedIn}::"Gender"[])
         AND (${pref.minHeightCm}::int IS NULL OR p.height_cm >= ${pref.minHeightCm}::int)
         AND (${pref.maxHeightCm}::int IS NULL OR p.height_cm <= ${pref.maxHeightCm}::int)

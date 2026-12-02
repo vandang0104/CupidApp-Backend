@@ -11,3 +11,10 @@ export class HttpError extends Error {
     this.name = "HttpError";
   }
 }
+
+/**
+ * Tài khoản bị admin khóa. Hợp đồng đã giao cho Android (01/12/2026), KHÔNG đổi mã hay mã HTTP:
+ * 403 ACCOUNT_LOCKED, message "Tài khoản đã bị khóa", details.reason nếu admin có ghi lý do.
+ */
+export const accountLockedError = (reason: string | null | undefined) =>
+  new HttpError(403, "ACCOUNT_LOCKED", "Tài khoản đã bị khóa", reason ? { reason } : undefined);

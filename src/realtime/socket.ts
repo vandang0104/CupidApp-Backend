@@ -27,6 +27,11 @@ export function emitToUser(userId: string, event: string, payload: unknown) {
   io?.to(userRoom(userId)).emit(event, payload);
 }
 
+/** Ngắt mọi kết nối socket của một người (admin vừa khóa tài khoản). Client nhận disconnect "io server disconnect". */
+export function disconnectUser(userId: string) {
+  io?.in(userRoom(userId)).disconnectSockets(true);
+}
+
 const TypingPayload = (conversationId: unknown) => (typeof conversationId === "string" ? conversationId : null);
 
 export function initSocket(server: HttpServer) {
@@ -44,9 +49,14 @@ export function initSocket(server: HttpServer) {
       socket.data.userId = await authenticate(typeof token === "string" ? token : undefined);
       next();
     } catch (err) {
+      // err.message phía client = mã lỗi (UNAUTHORIZED, TOKEN_EXPIRED, INVALID_TOKEN, ACCOUNT_LOCKED).
       const code = err instanceof HttpError ? err.code : "INVALID_TOKEN";
       const error = new Error(code) as Error & { data?: unknown };
-      error.data = { code, message: err instanceof Error ? err.message : "Không xác thực được" };
+      error.data = {
+        code,
+        message: err instanceof Error ? err.message : "Không xác thực được",
+        ...(err instanceof HttpError && err.details !== undefined && { details: err.details }),
+      };
       next(error);
     }
   });

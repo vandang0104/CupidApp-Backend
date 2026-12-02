@@ -1,7 +1,7 @@
 import { randomInt } from "node:crypto";
 import { env } from "../../config/env.js";
 import type { OtpPurpose } from "../../generated/prisma/client.js";
-import { HttpError } from "../../lib/http-error.js";
+import { HttpError, accountLockedError } from "../../lib/http-error.js";
 import { sendOtpEmail } from "../../lib/mailer.js";
 import { prisma } from "../../lib/prisma.js";
 import {
@@ -171,17 +171,28 @@ export async function register(registrationToken: string, fullName: string, pass
 }
 
 export async function login(email: string, password: string) {
-  const user = await prisma.user.findUnique({ where: { email }, select: { id: true, passwordHash: true } });
+  const user = await prisma.user.findUnique({
+    where: { email },
+    select: { id: true, passwordHash: true, lockedAt: true, lockedReason: true },
+  });
   if (!user || !(await verifyPassword(password, user.passwordHash))) {
     throw new HttpError(401, "INVALID_CREDENTIALS", "Email hoặc mật khẩu không đúng");
   }
+  // Xét khóa SAU khi mật khẩu đúng: người đoán mò không biết được email nào đang bị khóa.
+  if (user.lockedAt) throw accountLockedError(user.lockedReason);
   await prisma.user.update({ where: { id: user.id }, data: { lastActiveAt: new Date() } });
   return authPayload(user.id);
 }
 
 /** Đổi refresh token cũ lấy cặp token mới (token cũ bị thu hồi). */
 export async function refresh(refreshToken: string) {
-  const stored = await prisma.refreshToken.findUnique({ where: { tokenHash: hashToken(refreshToken) } });
+  const stored = await prisma.refreshToken.findUnique({
+    where: { tokenHash: hashToken(refreshToken) },
+    include: { user: { select: { lockedAt: true, lockedReason: true } } },
+  });
+  // Xét khóa TRƯỚC khi xét token: khóa tài khoản đã thu hồi mọi refresh token, nhưng app cần biết đúng lý do
+  // (ACCOUNT_LOCKED) để hiện thông báo, thay vì INVALID_REFRESH_TOKEN chung chung.
+  if (stored?.user.lockedAt) throw accountLockedError(stored.user.lockedReason);
   if (!stored || stored.revokedAt || stored.expiresAt < new Date()) {
     throw new HttpError(401, "INVALID_REFRESH_TOKEN", "Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại");
   }
