@@ -5,6 +5,7 @@ Backend cho app hẹn hò **CupidApp** (Android). Node.js + TypeScript + Express
 | | |
 |---|---|
 | API gốc | `https://cupid-nhom5.eastasia.cloudapp.azure.com/api/v1` |
+| Web admin | `https://cupid-nhom5.eastasia.cloudapp.azure.com/admin` (tài khoản role ADMIN) |
 | Swagger (hợp đồng API) | `https://cupid-nhom5.eastasia.cloudapp.azure.com/docs` |
 | Kiểm tra server sống | `https://cupid-nhom5.eastasia.cloudapp.azure.com/health` |
 | Socket.IO | cùng host, `auth: { token: <accessToken> }` |
@@ -44,6 +45,7 @@ Quy ước chung của mọi API:
 | Thông báo | `POST/DELETE /me/devices` (FCM token), `GET /notifications`, `POST /notifications/read`; push khi match, tin nhắn, kết bạn, bình luận, cảm xúc |
 | Bạn bè | `GET /users/search`, `POST/GET /friends/requests`, `POST .../accept`, `DELETE .../:id`, `GET /friends`, `DELETE /friends/:userId` |
 | Bài viết | `POST /posts`, `GET /feed`, `GET /users/:id/posts`, `GET/DELETE /posts/:id`, bình luận, cảm xúc |
+| Admin | `/admin/me`, `/admin/stats`, `/admin/users` (tìm, chi tiết, `lock`, `unlock`), `/admin/posts` (bình luận, xóa), `/admin/comments/:id`, `/admin/matches` (hủy) |
 
 Luật chat: nhắn tin được khi **đang match hoặc là bạn bè**, và không ai chặn ai. Kiểm tra lại mỗi lần gửi.
 
@@ -59,13 +61,35 @@ npm run dev                 # http://localhost:3000, Swagger ở /docs
 
 Emulator Android gọi `http://10.0.2.2:3000`. Dữ liệu mẫu: `npx tsx src/scripts/seed-uit.ts` (40 hồ sơ quanh UIT) rồi `npx tsx src/scripts/seed-uit-social.ts` (match, chat, bạn bè, bài viết).
 
+### Web admin (thư mục `admin/`)
+
+React + Vite + TypeScript, thư viện riêng trong `admin/package.json`. Trên VPS, Dockerfile build sẵn và Express phục vụ tại `/admin`.
+
+```powershell
+cd admin
+npm install
+npm run dev        # http://localhost:5173/admin/ , gọi /api sang backend ở http://localhost:3000 (chạy npm run dev ở thư mục gốc trước)
+npm run build      # ra admin/dist; backend chạy ở cổng 3000 sẽ phục vụ luôn tại http://localhost:3000/admin
+```
+
+Tạo tài khoản admin (mật khẩu ≥ 8 ký tự, có chữ hoa và chữ số):
+
+```powershell
+npx tsx src/scripts/create-admin.ts admin@cupid.dev                     # máy dev: sinh mật khẩu ngẫu nhiên, in ra 1 lần
+# VPS: mật khẩu đọc từ stdin, không in ra log
+docker compose exec -T api node dist/scripts/create-admin.js admin@cupid.dev --password-stdin < matkhau.txt
+```
+
+Tài khoản bị admin khóa nhận `403 ACCOUNT_LOCKED` (`details.reason` nếu có lý do) ở đăng nhập, refresh, mọi API cần đăng nhập và khi kết nối socket.
+
 ### Test
 
 ```powershell
 npm run typecheck                                  # tsc cho src/ và tests/
 $env:TEST_DATABASE_URL = "postgresql://cupid:cupid@localhost:5432/cupid_test?schema=public"
-npm run test:e2e                                   # ~70 test: HTTP + socket thật trên DB test riêng
+npm run test:e2e                                   # 60 test: HTTP + socket thật trên DB test riêng
 $env:BASE_URL = "https://cupid-nhom5.eastasia.cloudapp.azure.com"; npx tsx tests/smoke-remote.ts   # kiểm tra server đang chạy
+# thêm $env:ADMIN_EMAIL, $env:ADMIN_PASSWORD để chạy cả các bước admin (khóa / mở khóa tài khoản tạm)
 ```
 
 Database test phải là một DB riêng (tên có chữ `test`); bộ test tự tạo và tự xóa tài khoản `e2e-*@test.cupid.dev`. Không có Docker thì dùng `embedded-postgres`, xem [docs/giao-trinh/10-test.md](docs/giao-trinh/10-test.md).
@@ -75,7 +99,7 @@ Database test phải là một DB riêng (tên có chữ `test`); bộ test tự
 ```bash
 ssh -i cupid-vps_key.pem azureuser@20.2.68.206
 cd ~/cupid && git pull && nohup docker compose --progress=plain up -d --build > /tmp/deploy.log 2>&1 &
-# ~2–5 phút nếu không đổi thư viện; ~13 phút nếu package.json / package-lock.json đổi
+# ~5–20 phút tùy tải VPS; lâu hơn nếu package.json / package-lock.json (backend hoặc admin/) đổi
 docker image prune -f
 ```
 
