@@ -21,6 +21,18 @@ COPY prisma ./prisma
 COPY src ./src
 RUN npx prisma generate && npm run build
 
+# Web admin (thư mục admin/, React + Vite): thư viện riêng, cache riêng. Chỉ khi admin/package-lock.json đổi
+# mới cài lại; sửa giao diện chỉ chạy lại bước build (vài giây). Giới hạn heap Node cho máy ~842 MB RAM.
+FROM base AS admin-deps
+WORKDIR /admin
+COPY admin/package.json admin/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+
+FROM admin-deps AS admin-build
+ENV NODE_OPTIONS=--max-old-space-size=384
+COPY admin/ ./
+RUN npm run build
+
 FROM deps AS runtime
 # --ignore-scripts ở trên đã bỏ qua script tải engine của Prisma (dùng cho `migrate deploy`), nên chạy riêng ở đây.
 RUN npm prune --omit=dev --ignore-scripts && npm rebuild @prisma/engines
@@ -32,6 +44,7 @@ COPY package.json package-lock.json prisma.config.ts ./
 COPY prisma ./prisma
 COPY --from=runtime /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
+COPY --from=admin-build /admin/dist ./admin/dist
 USER node
 EXPOSE 3000
 # Áp các migration mới (nếu có) rồi mới chạy server.

@@ -1,5 +1,6 @@
 // Web admin: phân quyền, khóa / mở khóa tài khoản (403 ACCOUNT_LOCKED ở mọi cửa), thống kê, người dùng, bài viết, match.
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { after, before, describe, it } from "node:test";
 import { io as ioc, type Socket } from "socket.io-client";
 import {
@@ -340,5 +341,32 @@ describe("Bài viết, bình luận, match", () => {
     assert.equal((await admin.client.delete(`/admin/matches/${m2}`)).status, 204);
     await sleep(10);
     assert.equal((await c.client.post(`/conversations/${convCD.body.id}/messages`, { content: "vẫn là bạn" })).status, 201);
+  });
+});
+
+describe("Web admin tĩnh tại /admin", { skip: !existsSync("admin/dist/index.html") && "chưa build admin/dist" }, () => {
+  it("/admin và đường dẫn con trả index.html; file JS / CSS 200; CSP cho phép ảnh Cloudinary; file thiếu 404", async () => {
+    for (const path of ["/admin", "/admin/", "/admin/users", "/admin/users/" + NIL, "/admin/posts?authorId=x"]) {
+      const res = await fetch(server.url + path);
+      assert.equal(res.status, 200, path);
+      assert.match(res.headers.get("content-type") ?? "", /text\/html/);
+      assert.equal(res.headers.get("cache-control"), "no-cache");
+      assert.match(await res.text(), /<div id="root"><\/div>/);
+    }
+    const html = await (await fetch(server.url + "/admin/")).text();
+    const assets = [...html.matchAll(/(?:src|href)="(\/admin\/assets\/[^"]+)"/g)].map((m) => m[1]!);
+    assert.ok(assets.length >= 2, "có file JS và CSS");
+    for (const a of assets) {
+      const res = await fetch(server.url + a);
+      assert.equal(res.status, 200, a);
+      assert.match(res.headers.get("cache-control") ?? "", /immutable/);
+    }
+    const csp = (await fetch(server.url + "/admin/")).headers.get("content-security-policy") ?? "";
+    assert.match(csp, /img-src[^;]*https:\/\/res\.cloudinary\.com/);
+    assert.match(csp, /script-src 'self'/);
+    const missing = await fetch(server.url + "/admin/assets/khong-co.js");
+    assert.equal(missing.status, 404);
+    assert.equal((await missing.json()).error.code, "NOT_FOUND");
+    assert.equal((await fetch(server.url + "/admin/favicon.svg")).status, 200);
   });
 });
