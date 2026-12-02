@@ -12,9 +12,9 @@ File này là bối cảnh cho mọi session Claude mở trong thư mục này. 
 
 ## Bối cảnh đồ án
 
-- **Hạn nộp:** đầu tháng 12/2026 (chưa có ngày chính xác; kế hoạch đang giả định 05/12/2026).
+- **Hạn nộp:** trước 21h ngày 14/12/2026 (thầy báo 01/12). Ngày bảo vệ hiểu là 15/12, người dùng chưa xác nhận.
 - **Cách chấm:** backend 40% (gồm deploy, phải có IP thật/VPS), frontend 10%, Android 40–50% (có dùng Figma).
-- **"Frontend 10%"** chưa rõ là Figma hay web. Nếu thầy muốn web thì làm trang admin nhỏ bằng React + Vite.
+- **Web admin** (bắt buộc, thầy chốt 01/12): React + Vite ở thư mục `admin/`, chạy tại `https://cupid-nhom5.eastasia.cloudapp.azure.com/admin` (xem mục Web admin).
 - **Repo Android:** `C:\Users\makid\AndroidStudioProjects\CupidApp` (Java + XML Views + ViewBinding, minSdk 24, package `com.example.cupid`).
 - **File kế hoạch:** `C:\Users\makid\Desktop\CupidApp_KeHoach_DoAn.xlsx` (5 sheet: Tổng quan, Stack, Ưu tiên, Timeline, Task).
 
@@ -64,7 +64,8 @@ Phía Android gọi API bằng Retrofit + OkHttp và `socket.io-client-java`. Em
 - RAM chỉ ~842 MB. Build image nặng trên server có thể chậm; cân nhắc giới hạn bộ nhớ cho PostgreSQL và tránh chạy nhiều thứ cùng lúc.
 - Không đưa file `.pem`, `.env` hay bất kỳ secret nào vào git.
 - **Backup DB** (13/11): `~/cupid/scripts/backup-db.sh` chạy cron 12:30 hằng ngày (giờ VM thường bật), giữ 7 bản ở `~/backups`; đã thử khôi phục vào DB tạm thành công. Log container giới hạn 3 × 10 MB.
-- **Sau mỗi lần deploy:** `BASE_URL=https://cupid-nhom5.eastasia.cloudapp.azure.com npx tsx tests/smoke-remote.ts` từ máy dev (13 bước, tạo 3 tài khoản tạm `smoke-*@test.cupid.dev` rồi xóa bằng lệnh script in ra, so số user trước/sau; VPS hiện có 66 user).
+- **Sau mỗi lần deploy:** `BASE_URL=https://cupid-nhom5.eastasia.cloudapp.azure.com npx tsx tests/smoke-remote.ts` từ máy dev (16 bước nếu đặt thêm `ADMIN_EMAIL`/`ADMIN_PASSWORD`; tạo 3 tài khoản tạm `smoke-*@test.cupid.dev` rồi xóa bằng psql, so số user trước/sau).
+- **Deploy 02/12 đo được:** đợt backend admin (code + migration) 1.239 giây vì VPS tải ~12; đợt web admin lần đầu (cài thư viện `admin/` + build) 712 giây. Lúc build, API cũ trả lời rất chậm (login có lúc > 30 giây vì bcrypt, request có thể timeout): báo nhóm trước khi deploy.
 
 ## Quyết định đã chốt
 
@@ -77,6 +78,10 @@ Phía Android gọi API bằng Retrofit + OkHttp và `socket.io-client-java`. Em
 - **Chốt 13/11/2026 (4 câu hỏi mở):** (1) ảnh hồ sơ demo phương án B: ảnh chân dung 256 px từ xsgames.co (nguồn Unsplash) tải lên Cloudinary `cupid/demo/uit-NN-P`, public_id cố định; (2) ứng viên không có vị trí **bị ẩn** khi người xem có vị trí; (3) tuổi tối đa mặc định `min(60, tuổi + 5)`; (4) bảng tin = bài của mình + bạn bè + người đang match (`chatPartnerIds`).
 - Gửi tin qua REST, nhận qua socket; tin nhắn chỉ push, không lưu `notifications`.
 - Tìm kiếm không dấu bằng extension `unaccent` (migration `search_unaccent`).
+- **Chốt 01/12/2026:** bỏ **super like** và **CI/CD**.
+- **Web admin (chốt 02/12/2026):** 5 màn (Đăng nhập, Tổng quan, Người dùng, Bài viết, Match), không sửa hồ sơ, không phân quyền nhiều cấp, không báo cáo vi phạm. API dưới `/api/v1/admin`, `requireAdmin` đọc `role` từ DB mỗi request.
+- **Khóa tài khoản: 403 `ACCOUNT_LOCKED`** (message "Tài khoản đã bị khóa", `details.reason` nếu có). Hợp đồng đã giao Android, **không đổi**. Trả ở `authenticate()` (REST + socket `connect_error`), `/auth/login` (sau khi mật khẩu đúng), `/auth/refresh` (trước khi xét token). Khóa thì thu hồi refresh token, xóa FCM token, ngắt socket. Người bị khóa "như bị chặn với tất cả": xét ở `isBlockedEither`, `chatPartnerIds`, `loadCards` (trừ khi `includeLocked`) và 2 câu SQL tay (Khám phá, tìm kiếm). Không khóa được admin (400 `CANNOT_LOCK_ADMIN`).
+- **Thầy trả lời (01/12/2026):** chức năng app hiện có **đã đủ**, không thêm video call, ghi âm, gửi file. **Bắt buộc có web admin** (có chức năng thật, chạy được khi thầy làm theo video). App Android dọn các nút bấm không chạy. Chấm dựa trên buổi thuyết trình và video; video backend phải chạy mọi API ở cả case thành công lẫn lỗi.
 
 ## Phạm vi chức năng
 
@@ -128,7 +133,7 @@ Figma: `https://www.figma.com/design/BrpoUnpgqs9M3rz2KIgawR` (đọc bằng Figm
 
 **Mốc:** 8/11 demo nội bộ luồng đăng ký → tạo profile → swipe → match · 15/11 xong toàn bộ P0 · 23/11 đóng băng tính năng.
 
-## Tiến độ (cập nhật 13/11/2026)
+## Tiến độ (cập nhật 02/12/2026)
 
 - [x] VPS + Docker + tên miền + HTTPS; backend thật thay `whoami` (14/10)
 - [x] ERD + dựng project Express/TS/Prisma (14/10)
@@ -145,6 +150,8 @@ Figma: `https://www.figma.com/design/BrpoUnpgqs9M3rz2KIgawR` (đọc bằng Figm
 - [x] **Bộ test e2e** `npm run test:e2e` (node:test + tsx, 10 file, 51 test, ~45 giây): cần `TEST_DATABASE_URL` (DB riêng, tên có chữ test). Docker Desktop tắt thì dùng `embedded-postgres` cài trong scratchpad (xem `docs/giao-trinh/10-test.md`). Test luôn tắt SMTP, bật `PUSH_DRY_RUN`, tắt rate limit (file rate-limit.test.ts tự bật).
 - [ ] **Chờ người dùng quyết (ghi 13/11):** chạy seed demo lên VPS (`docker compose exec -T api node dist/scripts/seed-uit-social.js` rồi `… --photos`); đổi `OTP_DEBUG=false` trước demo; tắt auto-shutdown Azure từ 30/11; khôi phục hay commit xóa `docs/android-man-4.5-chieu-cao.md` (đang bị xóa ở working copy, chưa commit); gửi 2 file bàn giao mới cho Android; thêm UptimeRobot cho `/health`.
 - Kế hoạch gốc: `C:\Users\makid\Desktop\CupidApp_KeHoach_ConLai.xlsx` (sheet Task đã cập nhật trạng thái 13/11).
+- [x] **Web admin (02/12):** API `src/modules/admin/` (`/admin/me`, `/admin/stats`, `/admin/users` + `lock`/`unlock`, `/admin/posts` + bình luận + xóa, `/admin/comments/:id`, `/admin/matches` + hủy), migration `user_lock`, script `src/scripts/create-admin.ts`, web `admin/` (React + Vite + wouter, biểu đồ SVG tự vẽ), Express phục vụ `admin/dist` tại `/admin` (SPA fallback), Dockerfile có stage `admin-deps`/`admin-build` cache riêng theo `admin/package-lock.json`. Test: `tests/admin.test.ts` (9 test), tổng 60 test e2e đạt; smoke VPS 16/16; Playwright 11 bước (đăng nhập, 5 màn, khóa / mở khóa) đạt cả máy dev lẫn VPS, chạy trong scratchpad (không có trong repo). Android đã thử thật trên máy ảo: khóa → về Login có dialog lý do, mở khóa → đăng nhập lại, khóa không lý do khi app tắt, 0 lần refresh lặp.
+- [x] **Tài khoản admin trên VPS:** `admin@cupid.dev`, mật khẩu ngẫu nhiên lưu ở `C:\Users\makid\Desktop\CupidApp_Others\admin\tai-khoan-admin.txt` (không lên git). Tạo / đặt lại: `docker compose exec -T api node dist/scripts/create-admin.js <email> --password-stdin < file`.
 
 ## Quy ước code
 
