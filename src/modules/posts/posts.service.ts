@@ -120,10 +120,20 @@ export async function listUserPosts(viewerId: string, authorId: string, before: 
 
 /** Xóa bài: chỉ tác giả. Xóa ảnh trên Cloudinary sau khi xóa DB (không chờ). */
 export async function deletePost(userId: string, postId: string) {
+  await removePost(postId, (post) => {
+    if (post.authorId !== userId) throw FORBIDDEN();
+  });
+}
+
+/**
+ * Xóa bài (cascade: ảnh, bình luận, cảm xúc) rồi xóa ảnh trên Cloudinary (không chờ).
+ * Dùng chung cho tác giả (DELETE /posts/:id) và admin (DELETE /admin/posts/:id); `check` để kiểm tra quyền trước khi xóa.
+ */
+export async function removePost(postId: string, check?: (post: { authorId: string }) => void) {
   const post = await prisma.post.findUnique({ where: { id: postId }, include: { images: { select: { publicId: true } } } });
   if (!post) throw POST_NOT_FOUND();
-  if (post.authorId !== userId) throw FORBIDDEN();
-  await prisma.post.delete({ where: { id: postId } }); // cascade: ảnh, bình luận, cảm xúc
+  check?.(post);
+  await prisma.post.delete({ where: { id: postId } });
   for (const img of post.images) void deleteImage(img.publicId);
 }
 

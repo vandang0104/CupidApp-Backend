@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { adminRouter } from "./modules/admin/admin.routes.js";
 import { authRouter } from "./modules/auth/auth.routes.js";
 import { catalogRouter } from "./modules/catalog/catalog.routes.js";
 import { chatRouter, conversationsRouter } from "./modules/chat/chat.routes.js";
@@ -29,4 +30,5 @@ apiRouter.use("/friends", friendsRouter);
 apiRouter.use("/posts", postsRouter);
 apiRouter.use("/feed", feedRouter);
 apiRouter.use("/comments", commentsRouter);
+apiRouter.use("/admin", adminRouter);
 apiRouter.use(catalogRouter); // /cities, /interests
