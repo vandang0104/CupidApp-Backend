@@ -102,6 +102,30 @@
     {
       "key": "commentId",
       "value": ""
+    },
+    {
+      "key": "adminEmail",
+      "value": "admin@cupid.dev"
+    },
+    {
+      "key": "adminPassword",
+      "value": ""
+    },
+    {
+      "key": "adminUserId",
+      "value": ""
+    },
+    {
+      "key": "adminPostId",
+      "value": ""
+    },
+    {
+      "key": "adminCommentId",
+      "value": ""
+    },
+    {
+      "key": "adminMatchId",
+      "value": ""
     }
   ],
   "item": [
@@ -2363,6 +2387,427 @@
         }
       ],
       "description": "Giai đoạn 3. Hợp đồng: docs/android-social.md"
+    },
+    {
+      "name": "Admin",
+      "description": "Web admin: https://<tên miền>/admin. Mọi request cần token của tài khoản role ADMIN (tạo bằng src/scripts/create-admin.ts).",
+      "item": [
+        {
+          "name": "Admin: đăng nhập",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "login"
+              ]
+            },
+            "description": "Dùng chung /auth/login. Điền adminEmail, adminPassword ở tab Variables (mật khẩu trong file tài khoản admin, không lưu vào collection khi chia sẻ). Token tự lưu vào accessToken.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (res.accessToken) { pm.collectionVariables.set('accessToken', res.accessToken); pm.collectionVariables.set('refreshToken', res.refreshToken); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Admin: kiểm tra quyền",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "me"
+              ]
+            },
+            "description": "200 là admin; tài khoản thường trả 403 FORBIDDEN \"Không có quyền quản trị\"."
+          }
+        },
+        {
+          "name": "Admin: thống kê",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/stats?days=30",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "stats"
+              ],
+              "query": [
+                {
+                  "key": "days",
+                  "value": "30"
+                }
+              ]
+            },
+            "description": "Số liệu tổng + số người đăng ký mới mỗi ngày (giờ Việt Nam)."
+          }
+        },
+        {
+          "name": "Admin: danh sách người dùng",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/users?q=tram&status=all&limit=20&offset=0",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "users"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "tram"
+                },
+                {
+                  "key": "status",
+                  "value": "all"
+                },
+                {
+                  "key": "limit",
+                  "value": "20"
+                },
+                {
+                  "key": "offset",
+                  "value": "0"
+                }
+              ]
+            },
+            "description": "q: email / username / tên (không dấu) hoặc UUID. status: all | active | locked. Tự lưu adminUserId = người đầu tiên."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (res.items && res.items.length) { pm.collectionVariables.set('adminUserId', res.items[0].id); console.log(res.total + ' người; ' + res.items.map((u) => u.displayName + ' <' + u.email + '>' + (u.lockedAt ? ' [KHÓA]' : '')).join('\\n')); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Admin: chi tiết người dùng",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/users/{{adminUserId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "users",
+                "{{adminUserId}}"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Admin: khóa tài khoản",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/users/{{adminUserId}}/lock",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "users",
+                "{{adminUserId}}",
+                "lock"
+              ]
+            },
+            "description": "Thu hồi mọi phiên, ngắt socket. Người đó nhận 403 ACCOUNT_LOCKED. Không khóa được admin (400 CANNOT_LOCK_ADMIN). Chỉ khóa tài khoản test, không khóa tài khoản demo.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Vi phạm quy định cộng đồng\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Admin: mở khóa tài khoản",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/users/{{adminUserId}}/unlock",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "users",
+                "{{adminUserId}}",
+                "unlock"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Admin: danh sách bài viết",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/posts?limit=10&offset=0",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "posts"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "10"
+                },
+                {
+                  "key": "offset",
+                  "value": "0"
+                }
+              ]
+            },
+            "description": "Thêm &authorId=<id> để lọc theo tác giả. Tự lưu adminPostId = bài đầu tiên."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (res.items && res.items.length) pm.collectionVariables.set('adminPostId', res.items[0].id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Admin: bình luận của bài",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/posts/{{adminPostId}}/comments?limit=50&offset=0",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "posts",
+                "{{adminPostId}}",
+                "comments"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "50"
+                },
+                {
+                  "key": "offset",
+                  "value": "0"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (res.items && res.items.length) pm.collectionVariables.set('adminCommentId', res.items[0].id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Admin: xóa bình luận",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/comments/{{adminCommentId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "comments",
+                "{{adminCommentId}}"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Admin: xóa bài viết",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/posts/{{adminPostId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "posts",
+                "{{adminPostId}}"
+              ]
+            },
+            "description": "Xóa luôn ảnh trên Cloudinary, bình luận, cảm xúc."
+          }
+        },
+        {
+          "name": "Admin: danh sách match",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/matches?limit=20&offset=0",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "matches"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "20"
+                },
+                {
+                  "key": "offset",
+                  "value": "0"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (res.items && res.items.length) pm.collectionVariables.set('adminMatchId', res.items[0].id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Admin: hủy match",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/matches/{{adminMatchId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "matches",
+                "{{adminMatchId}}"
+              ]
+            },
+            "description": ""
+          }
+        }
+      ]
     }
   ]
 }
