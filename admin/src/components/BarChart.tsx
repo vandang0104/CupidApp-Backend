@@ -47,7 +47,8 @@ export function BarChart({ data }: { data: Point[] }) {
                 rx={2}
                 className={hover === i ? "chart-bar active" : "chart-bar"}
               />
-              {(i % every === 0 || i === data.length - 1) && (
+              {/* Nhãn cách đều; bỏ nhãn quá sát nhãn ngày cuối để không chồng chữ */}
+              {((i % every === 0 && data.length - 1 - i >= every / 2) || i === data.length - 1) && (
                 <text x={x + barW / 2} y={H - 8} textAnchor="middle" className="chart-axis">
                   {label(d.date)}
                 </text>
