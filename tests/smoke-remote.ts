@@ -19,12 +19,20 @@ const PASSWORD = "Cupid123";
 
 let passed = 0;
 let failed = 0;
+let skipped = 0;
+/** Ném lỗi này trong một bước để ghi SKIP thay vì FAIL (vd server chưa cấu hình tính năng). */
+class Skip extends Error {}
 async function step(name: string, fn: () => Promise<void>) {
   try {
     await fn();
     passed++;
     console.log(`PASS  ${name}`);
   } catch (err) {
+    if (err instanceof Skip) {
+      skipped++;
+      console.log(`SKIP  ${name}: ${err.message}`);
+      return;
+    }
     failed++;
     console.log(`FAIL  ${name}\n      ${err instanceof Error ? err.message.split("\n")[0] : err}`);
   }
@@ -70,7 +78,7 @@ async function register(name: string, gender: "MALE" | "FEMALE", spot: { latitud
 function socket(token: string) {
   const s: Socket = ioc(BASE_URL, { auth: { token }, transports: ["websocket"], reconnection: false });
   const events: { event: string; payload: any }[] = [];
-  for (const ev of ["message:new", "message:read", "typing", "presence"]) s.on(ev, (p) => events.push({ event: ev, payload: p }));
+  for (const ev of ["message:new", "message:read", "typing", "presence", "call:incoming", "call:accepted", "call:ended"]) s.on(ev, (p) => events.push({ event: ev, payload: p }));
   const connected = new Promise<void>((res, rej) => {
     s.on("connect", () => res());
     s.on("connect_error", (e) => rej(e));
@@ -103,7 +111,7 @@ async function main() {
 
   await step("Swagger có đủ đường dẫn mới", async () => {
     const doc = await fetch(`${BASE_URL}/docs/openapi.json`).then((r) => r.json());
-    for (const p of ["/conversations", "/conversations/{conversationId}/messages", "/chat/images", "/me/devices", "/notifications",
+    for (const p of ["/calls", "/calls/{id}/accept", "/calls/current", "/conversations", "/conversations/{conversationId}/messages", "/chat/images", "/me/devices", "/notifications",
       "/users/search", "/friends/requests", "/friends", "/posts", "/feed", "/posts/{postId}/reaction", "/comments/{commentId}"]) {
       assert.ok(doc.paths[p], `thiếu ${p}`);
     }
@@ -156,6 +164,32 @@ async function main() {
     await wait(() => sa.events.find((e) => e.event === "message:read"), "A nhận message:read");
     const page = await a.api.call("GET", `/conversations/${convId}/messages?limit=30`);
     assert.ok(page.body.items[0].readAt, "tin của A phải có readAt");
+  });
+
+  await step("Cuộc gọi A → B: gọi → B nhận call:incoming → nghe → A nhận call:accepted → cúp → B nhận call:ended; gọi khi đang bận 409", async () => {
+    const created = await a.api.call("POST", "/calls", { calleeId: b.id, type: "VIDEO" });
+    if (created.status === 503 && created.body?.error?.code === "CALL_NOT_CONFIGURED") {
+      throw new Skip("server chưa cấu hình ZEGO_APP_ID / ZEGO_SERVER_SECRET (503 CALL_NOT_CONFIGURED)");
+    }
+    ok(created, 201);
+    const callId = created.body.call.id;
+    assert.equal(created.body.zego.roomId, `call_${callId}`);
+    assert.equal(created.body.zego.userId, a.id);
+    assert.ok(created.body.zego.token.startsWith("04"), "token không phải Token04");
+    const incoming = await wait(() => sb.events.find((e) => e.event === "call:incoming"), "B nhận call:incoming");
+    assert.equal(incoming.payload.call.id, callId);
+    const busy = await b.api.call("POST", "/calls", { calleeId: a.id });
+    ok(busy, 409);
+    assert.equal(busy.body.error.code, "USER_BUSY");
+    const accepted = await b.api.call("POST", `/calls/${callId}/accept`);
+    ok(accepted, 200);
+    assert.equal(accepted.body.zego.userId, b.id);
+    await wait(() => sa.events.find((e) => e.event === "call:accepted"), "A nhận call:accepted");
+    const ended = await a.api.call("POST", `/calls/${callId}/end`);
+    ok(ended, 200);
+    assert.equal(ended.body.call.endedReason, "HANGUP");
+    await wait(() => sb.events.find((e) => e.event === "call:ended"), "B nhận call:ended");
+    assert.deepEqual((await b.api.call("GET", "/calls/current")).body, { call: null });
   });
 
   await step("Presence: B ngắt kết nối → A nhận offline, lastActiveAt", async () => {
@@ -274,7 +308,7 @@ async function main() {
   }
 
   sa.s.close();
-  console.log(`\nKết quả: ${passed} PASS, ${failed} FAIL`);
+  console.log(`\nKết quả: ${passed} PASS, ${failed} FAIL${skipped ? `, ${skipped} SKIP` : ""}`);
   console.log(`\nTài khoản tạm cần xóa: email bắt đầu "smoke-${RUN}-" kết thúc "${DOMAIN}". Trên VPS:`);
   console.log(
     `  docker compose exec -T -w /app api node --input-type=module -e "const {prisma}=await import('/app/dist/lib/prisma.js');` +
