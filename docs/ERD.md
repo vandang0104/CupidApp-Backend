@@ -236,7 +236,7 @@ erDiagram
 
 Kết quả được sắp xếp theo điểm tương hợp 0–100, tính lúc truy vấn, không lưu: 50 × tỉ lệ sở thích chung + 35 × độ gần + 15 × độ gần tuổi. Code: `src/modules/discover/discover.service.ts`.
 
-**Unmatch là soft delete** (`unmatched_at`). Lịch sử vẫn còn. Từ 11/12/2026, người dùng tự hủy thì xóa 2 dòng `swipes` của cặp (cùng transaction) để hai người gặp lại trong gợi ý; thích nhau lại thì dòng `matches` cũ được hồi sinh (`unmatched_at = null`), vì UNIQUE (user_a_id, user_b_id). Chặn và admin hủy giữ `swipes`, nên không gặp lại.
+**Unmatch là soft delete** (`unmatched_at`). Lịch sử vẫn còn. Từ 11/12/2026, người dùng tự hủy thì xóa 2 dòng `swipes` của cặp (cùng transaction) để hai người gặp lại trong gợi ý; thích nhau lại thì dòng `matches` cũ được hồi sinh (`unmatched_at = null`), vì UNIQUE (user_a_id, user_b_id). Chặn cũng xóa 2 dòng `swipes` của cặp (cùng transaction), nên bỏ chặn xong hai người là người lạ, gặp lại được. Chỉ admin hủy giữ `swipes`, nên không gặp lại.
 
 **Block** chặn mọi thứ giữa 2 người: gợi ý, tìm kiếm, chat, xem profile. Khi block, backend đồng thời unmatch nếu đang match.
 

@@ -1315,7 +1315,7 @@
                 "{{matchId}}"
               ]
             },
-            "description": "204. Lượt vuốt giữa hai người bị xóa: hai người lại gặp nhau ở Khám phá, thích nhau lại thì match lại (cùng matchId, cùng hội thoại cũ). Chặn thì khác: không gặp lại."
+            "description": "204. Lượt vuốt giữa hai người bị xóa: hai người lại gặp nhau ở Khám phá, thích nhau lại thì match lại (cùng matchId, cùng hội thoại cũ)."
           }
         }
       ],
@@ -1345,7 +1345,7 @@
                 "blocks"
               ]
             },
-            "description": "Tự hủy match và xóa bạn bè. 204.",
+            "description": "Tự hủy match, xóa bạn bè và xóa lượt vuốt giữa hai người. 204.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"userId\": \"{{targetUserId}}\"\n}",
@@ -1393,7 +1393,7 @@
                 "{{targetUserId}}"
               ]
             },
-            "description": "Match đã hủy không quay lại."
+            "description": "204. Hai người thành người lạ: gặp lại ở Khám phá, vuốt lại được. Match / bạn bè không tự quay lại; thích nhau lại thì match lại cùng matchId cũ."
           }
         }
       ]

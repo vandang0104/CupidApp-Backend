@@ -40,7 +40,7 @@ Gốc `/api/v1`. 🔒 = cần `Authorization: Bearer <accessToken>`. Ngoài ra `
 | 🔒 `POST /swipes` | LIKE / PASS → `{ matched, match? }`. `ALREADY_SWIPED`, `CANNOT_SWIPE_SELF`, `USER_NOT_FOUND`, `PROFILE_INCOMPLETE` |
 | 🔒 `GET /swipes/history` | `?action=&limit&offset` |
 | 🔒 `GET /matches` · `DELETE /matches/{matchId}` | danh sách (kèm `conversationId`), hủy. `MATCH_NOT_FOUND` |
-| 🔒 `POST /blocks` · `GET /blocks` · `DELETE /blocks/{userId}` | chặn (tự unmatch + xóa bạn), danh sách, bỏ chặn. `CANNOT_BLOCK_SELF`, `BLOCK_NOT_FOUND` |
+| 🔒 `POST /blocks` · `GET /blocks` · `DELETE /blocks/{userId}` | chặn (tự unmatch + xóa bạn + xóa lượt vuốt), danh sách, bỏ chặn (thành người lạ, gặp lại ở Khám phá). `CANNOT_BLOCK_SELF`, `BLOCK_NOT_FOUND` |
 | 🔒 `GET /users/search?q=` | UID hoặc tên, không dấu; kèm `friendStatus` |
 | 🔒 `GET /users/{userId}` | hồ sơ người khác + `matchId`, `mySwipe`, `friendStatus`, `friendshipId`; chặn → 404 |
 | 🔒 `GET /users/{userId}/posts` | bài của một người (`before`, `limit`) |

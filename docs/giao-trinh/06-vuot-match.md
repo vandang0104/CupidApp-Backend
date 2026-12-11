@@ -94,12 +94,12 @@ Không `SELECT` kiểm tra rồi `INSERT` (vẫn có khe hở giữa hai lệnh)
 
 | | Hủy match (`DELETE /matches/:id`) | Chặn (`POST /blocks`) |
 |---|---|---|
-| Ghi gì | `unmatched_at`, `unmatched_by_id` (soft delete) **và xóa 2 dòng `swipes` của cặp** (1 transaction, từ 11/12/2026) | thêm dòng `blocks`; **đồng thời** unmatch và xóa `friendships` của cặp (trong 1 transaction); `swipes` giữ nguyên |
-| Khám phá | **gặp lại** như chưa vuốt (nếu qua bộ lọc) | không gặp lại (NOT EXISTS blocks, 2 chiều; bỏ chặn rồi vẫn không vì swipe còn) |
+| Ghi gì | `unmatched_at`, `unmatched_by_id` (soft delete) **và xóa 2 dòng `swipes` của cặp** (1 transaction, từ 11/12/2026) | thêm dòng `blocks`; **đồng thời** unmatch, xóa `friendships` **và 2 dòng `swipes`** của cặp (1 transaction có `lockPair`, từ 11/12/2026) |
+| Khám phá | **gặp lại** như chưa vuốt (nếu qua bộ lọc) | không thấy nhau khi đang chặn (NOT EXISTS blocks, 2 chiều); bỏ chặn rồi thì **gặp lại** như người lạ |
 | Hồ sơ `GET /users/:id` | vẫn xem được, `matchId: null` | 404 cả hai chiều, "như không tồn tại" |
 | Chat | 403 `CHAT_NOT_ALLOWED`, trừ khi là bạn bè | 403; hội thoại ẩn khỏi danh sách |
-| Vuốt lại | được; thích nhau lại thì **hồi sinh dòng match cũ** (cùng `matchId`, cùng hội thoại) | 404 (bỏ chặn rồi: 409, swipe còn) |
-| Hoàn lại | thích nhau lại | bỏ chặn (`DELETE /blocks/:userId`) nhưng match **không** tự quay lại |
+| Vuốt lại | được; thích nhau lại thì **hồi sinh dòng match cũ** (cùng `matchId`, cùng hội thoại) | 404 khi đang chặn; bỏ chặn rồi thì được, thích nhau lại thì hồi sinh dòng match cũ |
+| Hoàn lại | thích nhau lại | bỏ chặn (`DELETE /blocks/:userId`): thành người lạ, match / bạn bè **không** tự quay lại |
 
 `unmatch()` chạy trong 1 transaction: tìm match còn hiệu lực mà tôi là a hoặc b (không có → 404 `MATCH_NOT_FOUND`), lấy khóa advisory theo cặp (`lockPair`, cùng khóa với vuốt), rồi `updateMany` với điều kiện `id = :matchId AND unmatched_at IS NULL` (`count === 0` → 404: người kia vừa hủy cùng lúc), rồi xóa 2 dòng `swipes` của cặp. Lỗi giữa chừng thì không có gì thay đổi.
 
@@ -136,7 +136,9 @@ Dùng `pg_advisory_xact_lock(hashtext(cặp))` để hai request của cùng m�
 Dòng match không xóa, chỉ đánh dấu `unmatched_at` và ai hủy. Nhưng 2 lượt vuốt của cặp bị xóa (từ 11/12/2026), để hai người gặp lại ở Khám phá và có thể match lại. Hội thoại và tin nhắn giữ nguyên.
 
 **Chặn khác hủy match thế nào?**
-Chặn ẩn hoàn toàn (Khám phá, hồ sơ 404, tìm kiếm, chat, bài viết) và tự hủy match + bạn bè. Bỏ chặn không khôi phục match.
+Chặn ẩn hoàn toàn (Khám phá, hồ sơ 404, tìm kiếm, chat, bài viết) và tự hủy match + bạn bè + xóa lượt vuốt. Bỏ chặn không khôi phục match hay bạn bè: hai người thành người lạ, gặp lại ở Khám phá và vuốt lại được. Chỉ **admin hủy match** là giữ lượt vuốt (không gặp lại).
+
+`block()` cũng lấy `lockPair`, và `swipe()` kiểm tra chặn lại **sau** khi có khóa: nếu người kia vừa chặn trong lúc mình đang bấm Thích, lượt vuốt không được ghi sót lại sau khi chặn.
 
 **Người bấm Thích trước làm sao biết đã match?**
 Nhận push "It's a match!" (nếu đã lưu FCM token), và match hiện ở `GET /matches`. Chỉ người bấm sau nhận `matched: true` ngay trong response.
