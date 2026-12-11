@@ -275,6 +275,91 @@ describe("Luồng cuộc gọi", () => {
   });
 });
 
+describe("Push cuộc gọi (data-only)", () => {
+  // Gom mọi push sắp gửi (onPush chạy cả khi không có khóa Firebase). Nội dung là message FCM thật sẽ gửi đi.
+  const sent: { userIds: string[]; message: any }[] = [];
+  let stop: () => void = () => {};
+  before(async () => {
+    const { onPush } = await import("../src/lib/push.js");
+    stop = onPush((userIds, message) => sent.push({ userIds, message }));
+  });
+  after(() => stop());
+
+  const pushesTo = (userId: string, type: string) =>
+    sent.filter((s) => s.userIds.includes(userId) && s.message.data?.type === type).map((s) => s.message);
+  const waitPush = (userId: string, type: string, timeout = 3000) =>
+    waitFor(() => pushesTo(userId, type)[0], timeout, `push ${type}`);
+
+  /** Không có notification (Android không tự hiện, luôn gọi onMessageReceived), giữ priority high, data toàn chuỗi. */
+  function assertDataOnly(m: any) {
+    assert.equal(m.notification, undefined, "data-only: không có notification");
+    assert.equal(m.android.notification, undefined, "data-only: không có android.notification");
+    assert.equal(m.android.priority, "high");
+    for (const [k, v] of Object.entries(m.data)) assert.equal(typeof v, "string", `data.${k} phải là chuỗi`);
+  }
+
+  it("người nhận offline: INCOMING_CALL rồi MISSED_CALL đều data-only, đủ trường; push match vẫn có notification", async () => {
+    const a = await registerUser(server.url, { name: "Người Gọi", gender: "MALE" });
+    const b = await registerUser(server.url, { name: "Người Nghe", gender: "FEMALE" });
+    await makeMatch(a, b);
+
+    // Push cũ (NEW_MATCH) giữ nguyên dạng notification
+    const match = await waitPush(b.id, "NEW_MATCH");
+    assert.ok(match.notification.title, "push match có notification.title");
+    assert.equal(match.android.notification.channelId, "cupid_default");
+    assert.equal(match.data.title, undefined, "push thường không chép title vào data");
+
+    const { call } = await startCall(a, b);
+    const incoming = await waitPush(b.id, "INCOMING_CALL");
+    assertDataOnly(incoming);
+    assert.deepEqual(incoming.data, {
+      type: "INCOMING_CALL",
+      callId: call.id,
+      callerId: a.id,
+      callerName: "Người Gọi",
+      callType: "VIDEO",
+      title: "Người Gọi",
+      body: "Đang gọi video cho bạn",
+      expiresAt: new Date(new Date(call.createdAt).getTime() + 1500).toISOString(),
+    });
+    assert.equal(incoming.android.ttl, 1500, "hết đổ chuông thì FCM bỏ push");
+    assert.equal(pushesTo(a.id, "INCOMING_CALL").length, 0, "người gọi không nhận push INCOMING_CALL");
+
+    const missed = await waitPush(b.id, "MISSED_CALL", 4000);
+    assertDataOnly(missed);
+    assert.deepEqual(missed.data, {
+      type: "MISSED_CALL",
+      callId: call.id,
+      callerId: a.id,
+      callerName: "Người Gọi",
+      title: "Cuộc gọi nhỡ",
+      body: "Cuộc gọi nhỡ từ Người Gọi",
+    });
+  });
+
+  it("người nhận đang online: không push INCOMING_CALL; người gọi hủy thì vẫn push CALL_CANCELLED data-only", async () => {
+    const { a, b, lb } = await matchedPair(["Người Gọi", "Người Nghe"]);
+    const { call } = await startCall(a, b, "AUDIO");
+    await waitEvent(lb, "call:incoming");
+    assert.equal(pushesTo(b.id, "INCOMING_CALL").length, 0, "đang có socket thì chỉ có socket");
+
+    assert.equal((await a.client.post(`/calls/${call.id}/cancel`)).status, 200);
+    await waitEvent(lb, "call:cancelled");
+    const cancelled = await waitPush(b.id, "CALL_CANCELLED");
+    assertDataOnly(cancelled);
+    assert.deepEqual(cancelled.data, {
+      type: "CALL_CANCELLED",
+      callId: call.id,
+      callerId: a.id,
+      callerName: "Người Gọi",
+      title: "Cuộc gọi nhỡ",
+      body: "Cuộc gọi nhỡ từ Người Gọi",
+    });
+    assert.equal(cancelled.android.ttl, 60_000);
+    assert.equal(pushesTo(a.id, "CALL_CANCELLED").length, 0, "người gọi không nhận push CALL_CANCELLED");
+  });
+});
+
 describe("Kết thúc từ bên ngoài", () => {
   it("mất kết nối quá thời gian chờ: người còn lại nhận call:ended DISCONNECTED", async () => {
     const { a, b, la, lb } = await matchedPair();
