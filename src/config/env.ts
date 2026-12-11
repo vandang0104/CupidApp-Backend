@@ -44,6 +44,17 @@ const envSchema = z.object({
   // true: gọi FCM ở chế độ thử (dryRun), Google kiểm tra token nhưng không gửi tới điện thoại. Dùng khi test.
   PUSH_DRY_RUN: flag("false"),
 
+  // Video call ZEGOCLOUD (src/modules/calls). Lấy ở ZEGOCLOUD Console > Project. Thiếu APP_ID hoặc SERVER_SECRET
+  // thì POST /calls trả 503 CALL_NOT_CONFIGURED, mọi API khác vẫn chạy. SERVER_SECRET chỉ nằm ở backend để ký token.
+  ZEGO_APP_ID: optional.pipe(z.string().regex(/^[1-9]\d*$/, "ZEGO_APP_ID phải là số").transform(Number).optional()),
+  ZEGO_SERVER_SECRET: optional.pipe(z.string().length(32, "ZEGO_SERVER_SECRET phải đúng 32 ký tự").optional()),
+  // Phương án dự phòng khi app không vào phòng bằng token được: đặt thì API trả kèm appSign cho người trong cuộc gọi.
+  // Bình thường để trống.
+  ZEGO_APP_SIGN: optional,
+  // Đổ chuông bao lâu thì thành cuộc gọi nhỡ; chờ người mất kết nối bao lâu thì kết thúc. Test rút ngắn lại.
+  CALL_RING_TIMEOUT_MS: z.coerce.number().int().positive().default(30_000),
+  CALL_RECONNECT_GRACE_MS: z.coerce.number().int().positive().default(15_000),
+
   // Giới hạn số lần đăng nhập / gửi OTP / nhập OTP theo IP (src/middlewares/rate-limit.ts). Test e2e tắt đi.
   RATE_LIMIT_ENABLED: flag("true"),
 });
