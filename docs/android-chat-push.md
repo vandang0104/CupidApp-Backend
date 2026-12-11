@@ -156,6 +156,8 @@ Server đặt `android.notification.channelId = "cupid_default"`: app phải t�
 
 Khi app đang **mở**, `onMessageReceived()` được gọi thay vì tự hiện: với `NEW_MESSAGE` đang ở đúng màn chat thì bỏ qua (socket đã cập nhật), còn lại tự tạo notification.
 
+**Ngoại lệ, push cuộc gọi** (`INCOMING_CALL`, `MISSED_CALL`, `CALL_CANCELLED`): dạng **data-only**, không có `notification`, `title` / `body` nằm trong `data`. `onMessageReceived()` luôn được gọi kể cả khi app đã tắt, app tự hiện. Chi tiết: [android-video-call.md](android-video-call.md), mục Push FCM.
+
 Tin nhắn mới **chỉ push**, không có trong `GET /notifications` (màn chat đã có số chưa đọc riêng). Danh sách thông báo gồm match mới, kết bạn, bình luận, cảm xúc.
 
 ## Mã lỗi cần xử lý

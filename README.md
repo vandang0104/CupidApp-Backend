@@ -46,7 +46,7 @@ Quy ước chung của mọi API:
 | Thông báo | `POST/DELETE /me/devices` (FCM token), `GET /notifications`, `POST /notifications/read`; push khi match, tin nhắn, kết bạn, bình luận, cảm xúc |
 | Bạn bè | `GET /users/search`, `POST/GET /friends/requests`, `POST .../accept`, `DELETE .../:id`, `GET /friends`, `DELETE /friends/:userId` |
 | Bài viết | `POST /posts`, `GET /feed`, `GET /users/:id/posts`, `GET/DELETE /posts/:id`, bình luận, cảm xúc |
-| Cuộc gọi | `POST /calls`, `POST /calls/:id/accept`, `reject`, `cancel`, `end`, `GET /calls/current`; socket `call:*`, push `INCOMING_CALL`, `MISSED_CALL` |
+| Cuộc gọi | `POST /calls`, `POST /calls/:id/accept`, `reject`, `cancel`, `end`, `GET /calls/current`; socket `call:*`, push data-only `INCOMING_CALL`, `MISSED_CALL`, `CALL_CANCELLED` |
 | Admin | `/admin/me`, `/admin/stats`, `/admin/users` (tìm, chi tiết, `lock`, `unlock`), `/admin/posts` (bình luận, xóa), `/admin/comments/:id`, `/admin/matches` (hủy) |
 
 Luật chat: nhắn tin được khi **đang match hoặc là bạn bè**, và không ai chặn ai. Kiểm tra lại mỗi lần gửi.

@@ -81,19 +81,32 @@ Payload luôn là `{ "call": { ... } }` (cùng kiểu `call` ở trên, `peer` n
 
 Khi socket **mất kết nối rồi nối lại**: gọi `GET /calls/current` để biết cuộc gọi còn không (có thể đã lỡ sự kiện lúc mất mạng).
 
-## Push FCM
+## Push FCM (data-only)
 
-Chỉ gửi khi người nhận **không online** (không có socket nào đang mở). Đang mở app thì chỉ có socket.
+Sửa ngày 11/12/2026. Push cuộc gọi là **data-only**: không có phần `notification`, chỉ có `data` (mọi giá trị là chuỗi) và `android.priority = "high"`.
+Vì vậy Android **không tự hiện** thông báo mà luôn gọi `onMessageReceived` của app, **kể cả khi app đã tắt**. App tự hiện
+thông báo / màn gọi, tự chọn kênh, tự bật và tắt chuông. (Push khác như match, tin nhắn, kết bạn vẫn có `notification` như cũ.)
 
-| `data.type` | Kênh Android | Các trường data (chuỗi) | Tiêu đề / nội dung |
+| `data.type` | Khi nào, gửi cho ai | Các trường `data` (chuỗi) | Hạn FCM |
 |---|---|---|---|
-| `INCOMING_CALL` | `cupid_call` (app tự tạo, mức ưu tiên cao) | `callId`, `callerId`, `callerName`, `callType` (`VIDEO`/`AUDIO`) | `<callerName>` / "Đang gọi video cho bạn" |
-| `MISSED_CALL` | `cupid_default` | `callId`, `callerId`, `callerName` | "Cuộc gọi nhỡ" / "Cuộc gọi nhỡ từ <callerName>" |
+| `INCOMING_CALL` | Có người gọi, người nhận **không online** (không có socket). Đang mở app thì chỉ có socket `call:incoming` | `callId`, `callerId`, `callerName`, `callType` (`VIDEO`/`AUDIO`), `expiresAt`, `title` (= `callerName`), `body` ("Đang gọi video cho bạn" / "Đang gọi thoại cho bạn") | 30 giây |
+| `MISSED_CALL` | 30 giây không ai nghe; gửi người nhận (kể cả lúc đang mở app) | `callId`, `callerId`, `callerName`, `title` ("Cuộc gọi nhỡ"), `body` ("Cuộc gọi nhỡ từ <callerName>") | không |
+| `CALL_CANCELLED` | Người gọi bấm Hủy lúc đang đổ chuông; **luôn** gửi người nhận, không xét online | `callId`, `callerId`, `callerName`, `title` ("Cuộc gọi nhỡ"), `body` ("Cuộc gọi nhỡ từ <callerName>") | 60 giây |
 
-- Push `INCOMING_CALL` có hạn 30 giây: quá hạn chưa tới máy thì FCM bỏ, không hiện cuộc gọi cũ.
-- `MISSED_CALL` gửi cho người nhận mỗi khi cuộc gọi thành nhỡ (kể cả lúc đang mở app).
-- Chạm vào push `INCOMING_CALL` → mở màn Cuộc gọi đến → **gọi `GET /calls/current` trước**: còn `RINGING` thì hiện Nghe / Từ chối; `call: null` hoặc trạng thái khác thì báo "Cuộc gọi đã kết thúc".
+- `expiresAt`: thời điểm hết đổ chuông, chuỗi ISO 8601 UTC (vd `"2026-12-11T13:00:30.000Z"`) = `createdAt` + 30 giây.
+- Hạn FCM: quá hạn mà push chưa tới máy (máy mất mạng) thì FCM bỏ, không hiện cuộc gọi cũ.
 - Cuộc gọi **không** lưu vào `GET /notifications` (giống tin nhắn: chỉ push).
+
+### App làm gì khi nhận
+
+| `data.type` | App làm |
+|---|---|
+| `INCOMING_CALL` | Bỏ qua nếu `expiresAt` đã qua. Hiện thông báo kênh `cupid_call` (mức ưu tiên cao, full-screen intent) mở màn **Cuộc gọi đến**, phát chuông, hẹn tắt chuông + gỡ thông báo đúng lúc `expiresAt` (vd `setTimeoutAfter(expiresAt - now)`). Mở màn → **gọi `GET /calls/current` trước**: còn `RINGING` thì hiện Nghe / Từ chối; `call: null` hoặc trạng thái khác thì báo "Cuộc gọi đã kết thúc". |
+| `CALL_CANCELLED` | Nếu đang đổ chuông cho đúng `callId`: tắt chuông, gỡ thông báo / đóng màn Cuộc gọi đến, hiện thông báo thường (kênh `cupid_default`) `title` / `body`. |
+| `MISSED_CALL` | Như `CALL_CANCELLED`: tắt chuông + gỡ thông báo cuộc gọi đến của `callId` (nếu còn), hiện thông báo thường "Cuộc gọi nhỡ từ …". |
+
+- **Có thể nhận trùng**: `CALL_CANCELLED` / `MISSED_CALL` đi kèm socket `call:cancelled` / `call:missed` khi app đang mở. App xử lý theo `callId`: lần thứ hai thấy cùng `callId` đã kết thúc thì bỏ qua (không hiện 2 thông báo nhỡ).
+- Push có thể tới muộn hoặc không theo thứ tự: nhận `CALL_CANCELLED` / `MISSED_CALL` trước `INCOMING_CALL` cùng `callId` thì đừng đổ chuông nữa.
 
 ## Luồng (sơ đồ chữ)
 
@@ -126,6 +139,7 @@ Chỉ gửi khi người nhận **không online** (không có socket nào đang 
  A: POST /calls ─▶ RINGING ─▶ B nhận call:incoming
    B bấm Từ chối: POST /calls/{id}/reject ─▶ REJECTED ─▶ A nhận call:rejected → đóng màn "Đang gọi…"
    A bấm Hủy:     POST /calls/{id}/cancel ─▶ CANCELLED ─▶ B nhận call:cancelled → đóng màn Cuộc gọi đến
+                                                       ─▶ B nhận push CALL_CANCELLED → tắt chuông (khi app đang tắt)
 ```
 
 ### Cuộc gọi nhỡ
