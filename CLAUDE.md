@@ -55,7 +55,7 @@ Phía Android gọi API bằng Retrofit + OkHttp và `socket.io-client-java`. Em
 - `api` (build từ `Dockerfile`, giới hạn 300 MB): khi khởi động tự chạy `prisma migrate deploy` rồi mới chạy server. Dùng ~110 MB RAM.
 - `db` (`postgres:17-alpine`, giới hạn 256 MB, không mở cổng ra ngoài): dữ liệu trong volume `cupid_db_data`.
 
-`~/cupid/.env` trên server (không có trong git, quyền 600, bản sao lưu `.env.bak`) chứa: `COMPOSE_FILE=docker-compose.prod.yml`, `POSTGRES_PASSWORD` (sinh trên VPS), `JWT_SECRET` (sinh trên VPS, khác máy dev), `OTP_DEBUG`, `CLOUDINARY_URL`, `SMTP_HOST/PORT/USER/PASS`, `MAIL_FROM` (chép từ `.env` máy dev qua SSH ngày 30/10), `FIREBASE_SERVICE_ACCOUNT` (base64 file service account, thêm 13/11 qua stdin SSH). Service `api` nhận các biến này qua `env_file: .env`. Secret mới thêm vào đây rồi `docker compose up -d`. Server đọc repo bằng deploy key read-only `~/.ssh/cupid_deploy`. Bản `whoami` cũ để ở `~/cupid-whoami-old` (xóa được).
+`~/cupid/.env` trên server (không có trong git, quyền 600, bản sao lưu `.env.bak`) chứa: `COMPOSE_FILE=docker-compose.prod.yml`, `POSTGRES_PASSWORD` (sinh trên VPS), `JWT_SECRET` (sinh trên VPS, khác máy dev), `OTP_DEBUG`, `CLOUDINARY_URL`, `SMTP_HOST/PORT/USER/PASS`, `MAIL_FROM` (chép từ `.env` máy dev qua SSH ngày 30/10), `FIREBASE_SERVICE_ACCOUNT` (base64 file service account, thêm 13/11 qua stdin SSH), `ZEGO_APP_ID` + `ZEGO_SERVER_SECRET` (video call, thêm 11/12, sao lưu `.env.bak-truoc-zego`; **không** đặt `ZEGO_APP_SIGN` vì chỉ dùng token). Service `api` nhận các biến này qua `env_file: .env`. Secret mới thêm vào đây rồi `docker compose up -d`. Server đọc repo bằng deploy key read-only `~/.ssh/cupid_deploy`. Bản `whoami` cũ để ở `~/cupid-whoami-old` (xóa được).
 
 **Deploy bản mới:** `ssh ...` → `cd ~/cupid && git pull && docker compose up -d --build` (chỉ khi `package-lock.json` đổi mới phải cài lại thư viện: đo 11/11 mất 753 giây, `npm ci` 5,5 phút, load VPS lên ~14 và SSH có lúc timeout; build lại không đổi gì ~20 giây; sửa code ~140 giây (đo 07/11, biên dịch 104 giây); thêm migration: 524 giây đo 13/11 (GĐ3); sửa code nhiều file: 288 giây (13/11, GĐ4). **Đổi `package.json` dù chỉ thêm script cũng làm `npm ci` chạy lại** (13/11: 784 giây), vì `COPY package.json` nằm trước `npm ci` trong Dockerfile. Lúc build nặng API cũ vẫn chạy nhưng rất chậm, `/health` có lúc 14 giây; lúc thay container API ngừng khoảng 30–40 giây (Caddy trả 502). Nên chạy bằng `nohup` trên server để mất SSH không ảnh hưởng) → `docker image prune -f` để dọn image cũ (không làm mất cache build; đừng chạy `docker builder prune` vì lệnh đó xóa cache).
 
@@ -65,6 +65,7 @@ Phía Android gọi API bằng Retrofit + OkHttp và `socket.io-client-java`. Em
 - Không đưa file `.pem`, `.env` hay bất kỳ secret nào vào git.
 - **Backup DB** (13/11): `~/cupid/scripts/backup-db.sh` chạy cron 12:30 hằng ngày (giờ VM thường bật), giữ 7 bản ở `~/backups`; đã thử khôi phục vào DB tạm thành công. Log container giới hạn 3 × 10 MB.
 - **Sau mỗi lần deploy:** `BASE_URL=https://cupid-nhom5.eastasia.cloudapp.azure.com npx tsx tests/smoke-remote.ts` từ máy dev (16 bước nếu đặt thêm `ADMIN_EMAIL`/`ADMIN_PASSWORD`; tạo 3 tài khoản tạm `smoke-*@test.cupid.dev` rồi xóa bằng psql, so số user trước/sau).
+- **Deploy 11/12 (video call, code không đổi thư viện, không migration):** 819 giây.
 - **Deploy 02/12 đo được:** đợt backend admin (code + migration) 1.239 giây vì VPS tải ~12; đợt web admin lần đầu (cài thư viện `admin/` + build) 712 giây. Lúc build, API cũ trả lời rất chậm (login có lúc > 30 giây vì bcrypt, request có thể timeout): báo nhóm trước khi deploy.
 
 ## Quyết định đã chốt
@@ -81,7 +82,8 @@ Phía Android gọi API bằng Retrofit + OkHttp và `socket.io-client-java`. Em
 - **Chốt 01/12/2026:** bỏ **super like** và **CI/CD**.
 - **Web admin (chốt 02/12/2026):** 5 màn (Đăng nhập, Tổng quan, Người dùng, Bài viết, Match), không sửa hồ sơ, không phân quyền nhiều cấp, không báo cáo vi phạm. API dưới `/api/v1/admin`, `requireAdmin` đọc `role` từ DB mỗi request.
 - **Khóa tài khoản: 403 `ACCOUNT_LOCKED`** (message "Tài khoản đã bị khóa", `details.reason` nếu có). Hợp đồng đã giao Android, **không đổi**. Trả ở `authenticate()` (REST + socket `connect_error`), `/auth/login` (sau khi mật khẩu đúng), `/auth/refresh` (trước khi xét token). Khóa thì thu hồi refresh token, xóa FCM token, ngắt socket. Người bị khóa "như bị chặn với tất cả": xét ở `isBlockedEither`, `chatPartnerIds`, `loadCards` (trừ khi `includeLocked`) và 2 câu SQL tay (Khám phá, tìm kiếm). Không khóa được admin (400 `CANNOT_LOCK_ADMIN`).
-- **Thầy trả lời (01/12/2026):** chức năng app hiện có **đã đủ**, không thêm video call, ghi âm, gửi file. **Bắt buộc có web admin** (có chức năng thật, chạy được khi thầy làm theo video). App Android dọn các nút bấm không chạy. Chấm dựa trên buổi thuyết trình và video; video backend phải chạy mọi API ở cả case thành công lẫn lỗi.
+- **Thầy trả lời (01/12/2026):** chức năng app hiện có **đã đủ**, không thêm ghi âm, gửi file. **Bắt buộc có web admin** (có chức năng thật, chạy được khi thầy làm theo video). App Android dọn các nút bấm không chạy. Chấm dựa trên buổi thuyết trình và video; video backend phải chạy mọi API ở cả case thành công lẫn lỗi.
+- **Video call (chốt 11/12/2026, thay ý "không thêm video call" ngày 01/12):** người dùng quyết định làm thêm cho đúng đặc tả. Hình/tiếng bằng **ZEGOCLOUD UIKit Prebuilt Call** (Android 3.9.11, vào phòng bằng token qua `newInstanceWithToken`); báo cuộc gọi bằng REST + Socket.IO của backend, **không** dùng ZIM / Call Invitation. Backend sinh **Token04** (`src/lib/zego-token.ts`, AES-GCM, chỉ `node:crypto`) từ `ZEGO_SERVER_SECRET`; **chỉ dùng token, không trả AppSign**. Phòng ZEGO `call_<callId>`, userID ZEGO = id người dùng. Luật được gọi = luật chat. Trạng thái cuộc gọi giữ trong bộ nhớ (1 tiến trình, không migration, không lịch sử).
 
 ## Phạm vi chức năng
 
@@ -96,7 +98,8 @@ Phía Android gọi API bằng Retrofit + OkHttp và `socket.io-client-java`. Em
 | P1 | Tìm kiếm | Theo UID hoặc tên tài khoản |
 | P1 | Kết bạn | Gửi / nhận lời mời, xóa bạn |
 | P1 | Bài viết | Đăng bài, bình luận, thả cảm xúc |
-| P2 | Khác | Video call (SDK phía Android: ZEGOCLOUD hoặc Agora), ghi âm, gửi file, sticker, super like |
+| P1 | Video call | Gọi video / thoại (ZEGOCLOUD), đổ chuông, nghe, từ chối, hủy, cúp, nhỡ (thêm 11/12/2026) |
+| P2 | Khác | Ghi âm, gửi file, sticker, super like |
 
 **Luật chat (chốt 14/10/2026):** chat được khi **đã match HOẶC là bạn bè**, và không ai block ai. Match dành cho người lạ tìm qua vuốt; bạn bè là người quen ngoài đời, tìm bằng UID/tên tài khoản. Bảng đặc tả cần sửa mục 5 (ChatAPI) từ "Chỉ chat được khi đã match" thành "Chat được khi đã match hoặc là bạn bè"; mục 2 giữ nguyên.
 
@@ -133,14 +136,14 @@ Figma: `https://www.figma.com/design/BrpoUnpgqs9M3rz2KIgawR` (đọc bằng Figm
 
 **Mốc:** 8/11 demo nội bộ luồng đăng ký → tạo profile → swipe → match · 15/11 xong toàn bộ P0 · 23/11 đóng băng tính năng.
 
-## Tiến độ (cập nhật 02/12/2026)
+## Tiến độ (cập nhật 11/12/2026)
 
 - [x] VPS + Docker + tên miền + HTTPS; backend thật thay `whoami` (14/10)
 - [x] ERD + dựng project Express/TS/Prisma (14/10)
 - [x] **Đợt chấm đầu (30/10, đã deploy VPS, đã seed 24 người mẫu):** Auth đầy đủ, Hồ sơ (gồm ảnh, sở thích, vị trí), danh mục thành phố/sở thích, bộ lọc + Khám phá. 20 endpoint, đã test trọn luồng bằng script.
 - [x] Swagger UI tại `/docs` (JSON: `/docs/openapi.json`), sinh từ schema Zod qua `@asteasolutions/zod-to-openapi`. Endpoint mới phải `registry.registerPath(...)` ngay cạnh route.
 - [x] Seed: thành phố + sở thích có sẵn nằm trong migration `reference_data` (tự có ở mọi môi trường); 24 người mẫu bằng `src/scripts/seed-demo.ts` (email `demoXX@cupid.dev`, mật khẩu `Cupid123`).
-- [x] Cloudinary (cloud `hle4nucd`) và Gmail SMTP (`24521974@gm.uit.edu.vn`, App Password) đã cấu hình ở `.env` local và VPS, đã test thật. **`OTP_DEBUG=true` trên VPS để Android test: phải đổi thành false trước khi demo cho thầy.**
+- [x] Cloudinary (cloud `hle4nucd`) và Gmail SMTP (`24521974@gm.uit.edu.vn`, App Password) đã cấu hình ở `.env` local và VPS, đã test thật. **`OTP_DEBUG=false` trên VPS từ 09/12/2026** (người dùng duyệt, để quay video bằng OTP email thật; bản sao `.env.bak-truoc-tat-otp-debug`).
 - [x] Dockerfile dùng được cache (06/11): ghim digest ảnh gốc, thư viện chỉ cài 1 lần ở giai đoạn `deps`. Chỉ khi `package-lock.json` đổi mới cài lại. Đã deploy VPS 06/11 (commit `616a0e0`): 172 giây vì `npm ci` lấy được cache cũ, trước đó ~27 phút; image 762 MB. Lần sửa code 07/11 (commit `9d9dc2e`) mất 140 giây.
 - [x] README.md cho nhóm (13/11). Service `api` trong `docker-compose.yml` local vẫn chưa có (chạy `npm run dev` ngoài Docker).
 - [x] **Giai đoạn 1 (11/11):** `POST /swipes`, `GET /swipes/history`, `GET/DELETE /matches`, `POST/DELETE/GET /blocks`, `GET /users/:id`. Luật quan hệ dùng chung ở `src/lib/relationship.ts` (`orderPair`, `isBlockedEither`, `canChat`); thẻ người dùng chung `loadCards` ở `src/modules/users/user-card.ts`. Bàn giao Android: `docs/android-swipe-match.md`. Đã cài sẵn `socket.io`, `firebase-admin`, `express-rate-limit` cho giai đoạn 2 và 4.
@@ -152,6 +155,7 @@ Figma: `https://www.figma.com/design/BrpoUnpgqs9M3rz2KIgawR` (đọc bằng Figm
 - Kế hoạch gốc: `C:\Users\makid\Desktop\CupidApp_KeHoach_ConLai.xlsx` (sheet Task đã cập nhật trạng thái 13/11).
 - [x] **Web admin (02/12):** API `src/modules/admin/` (`/admin/me`, `/admin/stats`, `/admin/users` + `lock`/`unlock`, `/admin/posts` + bình luận + xóa, `/admin/comments/:id`, `/admin/matches` + hủy), migration `user_lock`, script `src/scripts/create-admin.ts`, web `admin/` (React + Vite + wouter, biểu đồ SVG tự vẽ), Express phục vụ `admin/dist` tại `/admin` (SPA fallback), Dockerfile có stage `admin-deps`/`admin-build` cache riêng theo `admin/package-lock.json`. Test: `tests/admin.test.ts` (9 test), tổng 60 test e2e đạt; smoke VPS 16/16; Playwright 11 bước (đăng nhập, 5 màn, khóa / mở khóa) đạt cả máy dev lẫn VPS, chạy trong scratchpad (không có trong repo). Android đã thử thật trên máy ảo: khóa → về Login có dialog lý do, mở khóa → đăng nhập lại, khóa không lý do khi app tắt, 0 lần refresh lặp.
 - [x] **Tài khoản admin trên VPS:** `admin@cupid.dev`, mật khẩu ngẫu nhiên lưu ở `C:\Users\makid\Desktop\CupidApp_Others\admin\tai-khoan-admin.txt` (không lên git). Tạo / đặt lại: `docker compose exec -T api node dist/scripts/create-admin.js <email> --password-stdin < file`.
+- [x] **Video call (11/12, deploy VPS, `main` = `8921ae7`):** module `src/modules/calls/` (6 API `/calls`: tạo, `accept`, `reject`, `cancel`, `end`, `current`), socket `call:incoming/accepted/rejected/cancelled/ended/missed`, push `INCOMING_CALL` (kênh `cupid_call`, TTL 30 giây) và `MISSED_CALL`; đổ chuông 30 giây thành nhỡ (`CALL_RING_TIMEOUT_MS`), mất socket 15 giây thì kết thúc (`CALL_RECONNECT_GRACE_MS`, móc `onPresenceChange` trong `socket.ts`); chặn / admin khóa thì kết thúc ngay. Thiếu cấu hình → 503 `CALL_NOT_CONFIGURED`. Test: `tests/calls.test.ts`, `calls-not-configured.test.ts`, `zego-token.test.ts`, tổng e2e 78/78; smoke remote có bước cuộc gọi (503 thì SKIP), Postman thư mục "Cuộc gọi" (17 request). Bàn giao: `docs/android-video-call.md`. Sau deploy đã kiểm `/health`, Swagger 6 route, 401 khi không token; **chưa chạy smoke trên VPS** (`OTP_DEBUG=false`), chờ phía Android gọi thật 2 máy.
 
 ## Quy ước code
 
