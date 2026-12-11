@@ -119,7 +119,7 @@ Kết nối: cùng host với API, `auth: { token: <accessToken> }`, nên dùng 
 
 ## 4. Push FCM (`data.type`)
 
-`NEW_MATCH` (`matchId`, `userId`) · `NEW_MESSAGE` (`conversationId`, `senderId`) · `FRIEND_REQUEST`, `FRIEND_ACCEPTED` (`friendshipId`, `actorId`) · `POST_COMMENT` (`postId`, `commentId`, `actorId`) · `POST_REACTION` (`postId`, `reaction`, `actorId`). Channel Android: `cupid_default`.
+`NEW_MATCH` (`matchId`, `userId`) · `NEW_LIKE` (`userId`, chỉ push) · `NEW_MESSAGE` (`conversationId`, `senderId`) · `FRIEND_REQUEST`, `FRIEND_ACCEPTED` (`friendshipId`, `actorId`) · `POST_COMMENT` (`postId`, `commentId`, `actorId`) · `POST_REACTION` (`postId`, `reaction`, `actorId`). Channel Android: `cupid_default`.
 
 ## 5. Biến môi trường ([src/config/env.ts](../../src/config/env.ts))
 

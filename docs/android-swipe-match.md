@@ -17,6 +17,7 @@ Mọi API dưới đây cần header `Authorization: Bearer <accessToken>`, gố
 | Danh sách đã chặn | `GET /blocks` | `{ items }` |
 | Bấm vào ảnh / tên một người | `GET /users/{userId}` | Hồ sơ người đó |
 | Lịch sử vuốt (nếu có màn) | `GET /swipes/history?action=LIKE&limit=20&offset=0` | `{ items, hasMore }`, bỏ `action` để lấy cả hai |
+| Màn "Ai đã thích bạn" (thêm 11/12) | `GET /likes/received?limit=20&offset=0` | `{ items, hasMore, total }`, xem mục bên dưới |
 
 ## Trả về khi vuốt
 
@@ -63,6 +64,39 @@ Nên dùng chung một lớp Java cho kiểu này, `DiscoverCard` kế thừa th
 ```
 
 `conversationId` là `null` cho tới khi có chat (giai đoạn 2). Trang sau: `offset += limit` khi `hasMore` là `true`.
+
+## Ai đã thích bạn (thêm 11/12/2026)
+
+`GET /likes/received?limit=20&offset=0` (`limit` 1–50, mặc định 20): những người **đã Thích mình mà mình chưa vuốt họ**, mới nhất trước.
+
+```json
+{
+  "items": [
+    { "likedAt": "2026-12-11T08:30:00.000Z", "user": { …UserCard… } }
+  ],
+  "hasMore": false,
+  "total": 3
+}
+```
+
+- `total`: tổng số người đang chờ mình trả lời (không phụ thuộc `limit` / `offset`), dùng cho badge.
+- **Chấp nhận** = `POST /swipes { "targetId": user.id, "action": "LIKE" }`: luôn ra `matched: true`, hiện dialog "It's a match!".
+- **Bỏ qua** = `POST /swipes { "targetId": user.id, "action": "PASS" }`.
+- Vuốt xong (cả hai cách) người đó biến khỏi danh sách: xóa dòng đó trên app và giảm `total`, hoặc gọi lại từ `offset = 0`.
+- Không gồm: người có chặn với mình (2 chiều), tài khoản bị khóa, người chưa xong hồ sơ.
+- Chưa xong hồ sơ của mình: 409 `PROFILE_INCOMPLETE` (như `/discover`). `limit` ngoài 1–50: 400 `VALIDATION_ERROR`.
+- Người ở đây cũng **không hiện** ở Khám phá nếu mình đã vuốt họ; còn nếu chưa vuốt thì họ có thể vừa ở đây vừa ở Khám phá. Vuốt ở chỗ nào cũng được, chỉ tính một lần.
+
+**Push `NEW_LIKE`**: khi ai đó Thích mình mà **chưa** thành match (và mình chưa vuốt họ), mình nhận push dạng thường (có `notification`, kênh `cupid_default`, như push match):
+
+| Trường | Giá trị |
+|---|---|
+| `notification.title` | "Có người vừa thích bạn 💘" |
+| `notification.body` | "<tên người thích> đã thích bạn. Thích lại để match nhé!" |
+| `data.type` | `NEW_LIKE` |
+| `data.userId` | id người vừa thích mình |
+
+Bấm push → mở màn "Ai đã thích bạn". Push này **không** lưu vào `GET /notifications`. Thích lại ra match thì cả hai nhận `NEW_MATCH` như cũ, không có `NEW_LIKE`.
 
 ## Hồ sơ người khác (`GET /users/{userId}`)
 

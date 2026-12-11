@@ -1171,6 +1171,93 @@
           }
         },
         {
+          "name": "Ai đã thích bạn",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "pm.test('200 { items, hasMore, total }', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(res).to.have.keys('items', 'hasMore', 'total');",
+                  "});",
+                  "if (res.items && res.items.length) { pm.collectionVariables.set('targetUserId', res.items[0].user.id); console.log('targetUserId =', res.items[0].user.displayName); }",
+                  "if (res.items) console.log('total ' + res.total + ': ' + res.items.map((i) => i.user.displayName + ' (' + i.likedAt + ')').join(', '));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/likes/received?limit=20&offset=0",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "likes",
+                "received"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "20"
+                },
+                {
+                  "key": "offset",
+                  "value": "0"
+                }
+              ]
+            },
+            "description": "Người đã Thích mình mà mình chưa vuốt, mới nhất trước. total = số người đang chờ (badge). targetUserId tự lưu = người đầu tiên: Chấp nhận = chạy \"Thích một người\" (ra matched: true), Bỏ qua = chạy \"Bỏ qua một người\". Hồ sơ mình chưa xong → 409 PROFILE_INCOMPLETE."
+          }
+        },
+        {
+          "name": "Lỗi: Ai đã thích bạn limit quá 50 (400 VALIDATION_ERROR)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 VALIDATION_ERROR', () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('VALIDATION_ERROR');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/likes/received?limit=51",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "likes",
+                "received"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "51"
+                }
+              ]
+            },
+            "description": "limit chỉ nhận 1–50."
+          }
+        },
+        {
           "name": "Danh sách match",
           "request": {
             "method": "GET",

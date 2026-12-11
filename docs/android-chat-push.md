@@ -147,6 +147,7 @@ Gọi sau khi đăng nhập thành công **và** trong `onNewToken()` của `Fir
 | `data.type` | Các khóa khác | Mở màn |
 |---|---|---|
 | `NEW_MATCH` | `matchId`, `userId` (người kia) | Danh sách match hoặc dialog "It's a match!" |
+| `NEW_LIKE` | `userId` (người vừa thích mình) | Màn "Ai đã thích bạn" (`GET /likes/received`, xem android-swipe-match.md) |
 | `NEW_MESSAGE` | `conversationId`, `senderId` | Màn chat của hội thoại đó |
 | `FRIEND_REQUEST` | `actorId`, `friendshipId` | Màn lời mời kết bạn (giai đoạn 3) |
 | `FRIEND_ACCEPTED` | `actorId`, `friendshipId` | Hồ sơ người đó (giai đoạn 3) |
