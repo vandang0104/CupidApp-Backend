@@ -193,7 +193,7 @@ UUID cho mọi bảng nghiệp vụ: không đoán được (không lộ số l�
 Lúc đăng ký chưa có user. Bảng lưu `email` + `purpose`; sau khi xác minh, token tạm mang `otp_id` để bước cuối đánh dấu `used_at`.
 
 **Unmatch là xóa dòng hay đánh dấu?**
-Đánh dấu `unmatched_at`, `unmatched_by_id` (soft delete). Giữ lịch sử, biết ai hủy, và vì `swipes` vẫn còn nên hai người không gặp lại nhau ở Khám phá.
+Đánh dấu `unmatched_at`, `unmatched_by_id` (soft delete). Giữ lịch sử, biết ai hủy. Từ 11/12/2026 người dùng tự hủy thì xóa 2 dòng `swipes` của cặp để hai người gặp lại ở Khám phá; thích nhau lại thì hồi sinh chính dòng `matches` đó (UNIQUE theo cặp nên không tạo dòng mới được). Chặn và admin hủy giữ `swipes`.
 
 **Index đặt ở đâu và vì sao?**
 Theo câu truy vấn hay chạy: `messages(conversation_id, created_at)` cho phân trang tin; `swipes(target_id, action)` cho "người kia đã thích mình chưa"; `notifications(user_id, created_at)`; `conversations(user_a_id, last_message_at)` cho danh sách chat.

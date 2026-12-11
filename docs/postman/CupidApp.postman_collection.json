@@ -1315,7 +1315,7 @@
                 "{{matchId}}"
               ]
             },
-            "description": "204. Hai người không vuốt lại nhau được nữa."
+            "description": "204. Lượt vuốt giữa hai người bị xóa: hai người lại gặp nhau ở Khám phá, thích nhau lại thì match lại (cùng matchId, cùng hội thoại cũ). Chặn thì khác: không gặp lại."
           }
         }
       ],

@@ -122,8 +122,8 @@ Giống `UserCard` và thêm:
 ## Hành vi cần biết
 
 - **Đã vuốt thì không hiện lại** ở Khám phá, kể cả bấm X. Không có nút hoàn tác.
-- **Hủy match:** hai người biến khỏi danh sách match của nhau và **không vuốt lại nhau được** nữa.
-- **Chặn:** tự hủy match. Hai bên không thấy nhau ở Khám phá, xem hồ sơ trả 404, không vuốt được nhau. Bỏ chặn **không** làm match quay lại.
+- **Hủy match (sửa 11/12/2026):** hai người biến khỏi danh sách match của nhau, và **được gặp lại**: server xóa lượt vuốt giữa hai người (cả 2 chiều), nên họ lại hiện ở Khám phá của nhau (nếu qua bộ lọc) như chưa từng vuốt. Hai lượt vuốt đó cũng mất khỏi `/swipes/history`; `mySwipe` ở hồ sơ người kia về `null`. Thích nhau lại thì `matched: true` như thường, **cùng `match.id` cũ** và cùng hội thoại cũ (`conversationId` không đổi, tin nhắn cũ còn). Hội thoại vẫn đọc được sau khi hủy, nhưng gửi tin 403 tới khi match lại hoặc là bạn bè.
+- **Chặn:** tự hủy match. Hai bên không thấy nhau ở Khám phá, xem hồ sơ trả 404, không vuốt được nhau. Bỏ chặn **không** làm match quay lại, và **khác hủy match**: lượt vuốt vẫn còn nên bỏ chặn rồi hai người cũng không gặp lại ở Khám phá (vuốt lại → 409 `ALREADY_SWIPED`). Admin hủy match cũng giữ lượt vuốt như vậy.
 - **Thích cùng lúc:** hai người bấm Thích cùng lúc vẫn ra đúng 1 match. Chỉ người bấm sau nhận `matched: true`, người kia thấy ở danh sách match.
 
 ## Việc cần làm sớm cho giai đoạn 2

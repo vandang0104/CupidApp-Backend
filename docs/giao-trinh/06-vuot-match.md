@@ -94,14 +94,16 @@ Không `SELECT` kiểm tra rồi `INSERT` (vẫn có khe hở giữa hai lệnh)
 
 | | Hủy match (`DELETE /matches/:id`) | Chặn (`POST /blocks`) |
 |---|---|---|
-| Ghi gì | `unmatched_at`, `unmatched_by_id` (soft delete) | thêm dòng `blocks`; **đồng thời** unmatch và xóa `friendships` của cặp (trong 1 transaction) |
-| Khám phá | không gặp lại (swipe vẫn còn) | không gặp lại (NOT EXISTS blocks, 2 chiều) |
+| Ghi gì | `unmatched_at`, `unmatched_by_id` (soft delete) **và xóa 2 dòng `swipes` của cặp** (1 transaction, từ 11/12/2026) | thêm dòng `blocks`; **đồng thời** unmatch và xóa `friendships` của cặp (trong 1 transaction); `swipes` giữ nguyên |
+| Khám phá | **gặp lại** như chưa vuốt (nếu qua bộ lọc) | không gặp lại (NOT EXISTS blocks, 2 chiều; bỏ chặn rồi vẫn không vì swipe còn) |
 | Hồ sơ `GET /users/:id` | vẫn xem được, `matchId: null` | 404 cả hai chiều, "như không tồn tại" |
 | Chat | 403 `CHAT_NOT_ALLOWED`, trừ khi là bạn bè | 403; hội thoại ẩn khỏi danh sách |
-| Vuốt lại | 409 (swipe còn) | 404 |
-| Hoàn lại | không | bỏ chặn (`DELETE /blocks/:userId`) nhưng match **không** tự quay lại |
+| Vuốt lại | được; thích nhau lại thì **hồi sinh dòng match cũ** (cùng `matchId`, cùng hội thoại) | 404 (bỏ chặn rồi: 409, swipe còn) |
+| Hoàn lại | thích nhau lại | bỏ chặn (`DELETE /blocks/:userId`) nhưng match **không** tự quay lại |
 
-`unmatch()` dùng một câu `updateMany` với điều kiện `id = :matchId AND unmatched_at IS NULL AND (tôi là a hoặc b)`; `count === 0` → 404 `MATCH_NOT_FOUND`. Một câu vừa kiểm tra quyền vừa cập nhật, không có khe hở giữa "đọc" và "ghi".
+`unmatch()` chạy trong 1 transaction: tìm match còn hiệu lực mà tôi là a hoặc b (không có → 404 `MATCH_NOT_FOUND`), lấy khóa advisory theo cặp (`lockPair`, cùng khóa với vuốt), rồi `updateMany` với điều kiện `id = :matchId AND unmatched_at IS NULL` (`count === 0` → 404: người kia vừa hủy cùng lúc), rồi xóa 2 dòng `swipes` của cặp. Lỗi giữa chừng thì không có gì thay đổi.
+
+Vì sao hồi sinh dòng cũ thay vì tạo mới? `matches` có UNIQUE (user_a_id, user_b_id): tạo dòng thứ hai cho cùng cặp sẽ lỗi trùng khóa. Hồi sinh (`unmatched_at = null`, `unmatched_by_id = null`, `created_at = now()`) giữ `matchId` cũ nên thông báo NEW_MATCH cũ vẫn trỏ đúng; hội thoại gắn theo cặp nên tự là hội thoại cũ. Không cần migration.
 
 `block()` dùng `createMany({ skipDuplicates: true })` nên chặn lại người đã chặn vẫn 204, idempotent (gọi nhiều lần như một lần).
 
@@ -131,7 +133,7 @@ Dùng `pg_advisory_xact_lock(hashtext(cặp))` để hai request của cùng m�
 Để không bao giờ có swipe mà thiếu match, hay match mà thiếu thông báo khi một bước lỗi.
 
 **Hủy match xóa dữ liệu không?**
-Không, chỉ đánh dấu `unmatched_at` và ai hủy. Hai người không vuốt lại nhau được vì swipe còn.
+Dòng match không xóa, chỉ đánh dấu `unmatched_at` và ai hủy. Nhưng 2 lượt vuốt của cặp bị xóa (từ 11/12/2026), để hai người gặp lại ở Khám phá và có thể match lại. Hội thoại và tin nhắn giữ nguyên.
 
 **Chặn khác hủy match thế nào?**
 Chặn ẩn hoàn toàn (Khám phá, hồ sơ 404, tìm kiếm, chat, bài viết) và tự hủy match + bạn bè. Bỏ chặn không khôi phục match.
