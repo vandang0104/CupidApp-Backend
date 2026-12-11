@@ -21,6 +21,8 @@ import type { Call, CallStatus, CallType, EndedReason, ZegoConfig } from "./call
 const TOKEN_TTL_SECONDS = 3600;
 /** Cuộc gọi đã kết thúc còn giữ trong bộ nhớ bao lâu, để bấm muộn (vd nghe sau khi đã hủy) nhận 409 thay vì 404. */
 const KEEP_FINISHED_MS = 10 * 60_000;
+/** Push CALL_CANCELLED chỉ có ích trong lúc máy còn đang đổ chuông: quá 60 giây chưa tới thì FCM bỏ. */
+const CANCELLED_PUSH_TTL_MS = 60_000;
 
 type CallRecord = {
   id: string;
@@ -124,6 +126,7 @@ function onRingTimeout(c: CallRecord) {
     title: "Cuộc gọi nhỡ",
     body: `Cuộc gọi nhỡ từ ${c.callerName}`,
     data: { type: "MISSED_CALL", callId: c.id, callerId: c.callerId, callerName: c.callerName },
+    dataOnly: true,
   });
 }
 
@@ -177,12 +180,20 @@ export async function createCall(callerId: string, calleeId: string, type: CallT
 
   emitCall(calleeId, "call:incoming", c);
   if (!isOnline(calleeId)) {
+    // Data-only: app đang tắt vẫn nhận ở onMessageReceived, tự bật màn Cuộc gọi đến và tự tắt chuông lúc expiresAt.
     void sendPush([calleeId], {
       title: c.callerName,
       body: type === "VIDEO" ? "Đang gọi video cho bạn" : "Đang gọi thoại cho bạn",
-      data: { type: "INCOMING_CALL", callId: c.id, callerId, callerName: c.callerName, callType: type },
-      channelId: "cupid_call",
+      data: {
+        type: "INCOMING_CALL",
+        callId: c.id,
+        callerId,
+        callerName: c.callerName,
+        callType: type,
+        expiresAt: new Date(c.createdAt.getTime() + env.CALL_RING_TIMEOUT_MS).toISOString(),
+      },
       ttlMs: env.CALL_RING_TIMEOUT_MS,
+      dataOnly: true,
     });
   }
 
@@ -216,6 +227,15 @@ export function cancelCall(userId: string, callId: string) {
   if (c.status !== "RINGING") throw CALL_STATE_INVALID(c);
   finish(c, "CANCELLED");
   emitCall(c.calleeId, "call:cancelled", c);
+  // Luôn push (không xét online): máy người nhận có thể đang đổ chuông từ push INCOMING_CALL mà chưa có socket.
+  // App nhận trùng với socket call:cancelled thì bỏ qua lần sau.
+  void sendPush([c.calleeId], {
+    title: "Cuộc gọi nhỡ",
+    body: `Cuộc gọi nhỡ từ ${c.callerName}`,
+    data: { type: "CALL_CANCELLED", callId: c.id, callerId: c.callerId, callerName: c.callerName },
+    ttlMs: CANCELLED_PUSH_TTL_MS,
+    dataOnly: true,
+  });
   return { call: toDto(c, userId) };
 }
 

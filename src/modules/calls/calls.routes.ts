@@ -30,7 +30,7 @@ registry.registerPath({
   summary: "Gọi video / thoại cho một người",
   description:
     "Chỉ gọi được khi hai người đang match HOẶC là bạn bè, và không ai chặn ai (giống luật chat). " +
-    "Thành công: cuộc gọi RINGING, người nhận nhận socket `call:incoming` (nếu không online thì nhận push `INCOMING_CALL`). " +
+    "Thành công: cuộc gọi RINGING, người nhận nhận socket `call:incoming` (nếu không online thì nhận push data-only `INCOMING_CALL`). " +
     "Người gọi dùng `zego` để vào phòng sau khi nhận `call:accepted`. 30 giây không ai nghe thì cả hai nhận `call:missed`.",
   request: { body: { content: { "application/json": { schema: CreateCallBody } } } },
   responses: {
@@ -101,7 +101,7 @@ registry.registerPath({
   tags,
   security,
   summary: "Người gọi bấm Hủy khi đang đổ chuông",
-  description: "RINGING → CANCELLED. Người nhận nhận socket `call:cancelled`.",
+  description: "RINGING → CANCELLED. Người nhận nhận socket `call:cancelled` và push data-only `CALL_CANCELLED` (để tắt chuông khi app đang tắt).",
   request: { params: CallIdParams },
   responses: { 200: json(CallOnly), ...errors(callErrors("FORBIDDEN (người nhận không hủy được, dùng /reject)")) },
 });
