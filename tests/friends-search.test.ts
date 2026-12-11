@@ -53,6 +53,34 @@ describe("Tìm kiếm", () => {
     assert.equal(page.body.items.length, 1);
     assert.equal(page.body.hasMore, true);
   });
+
+  it("gõ @tên_tài_khoản: bỏ mọi @ ở đầu, username khớp đúng đứng đầu; chỉ có @ thì 400", async () => {
+    const tag = Date.now().toString(36);
+    const me = await registerUser(server.url);
+    const target = await registerUser(server.url, { name: `Đích ${tag}` });
+    const similar = await registerUser(server.url, { name: `Gần giống ${tag}` });
+    const uname = `abc_${tag}`;
+    assert.equal((await target.client.patch("/me", { username: uname })).status, 200);
+    assert.equal((await similar.client.patch("/me", { username: `${uname}_2` })).status, 200);
+
+    for (const q of [`@${uname}`, `@@${uname.toUpperCase()}`, `  @${uname}  `]) {
+      const res = await me.client.get(`/users/search?q=${encodeURIComponent(q)}`);
+      assert.equal(res.status, 200, `${q}: ${JSON.stringify(res.body)}`);
+      assert.deepEqual(
+        res.body.items.map((i: any) => i.username),
+        [uname, `${uname}_2`],
+        `${q}: username khớp đúng đứng đầu`,
+      );
+    }
+    // Không có @ vẫn như cũ
+    assert.equal((await me.client.get(`/users/search?q=${uname}`)).body.items[0].id, target.id);
+
+    for (const q of ["@", "@@", " @ ", "@   "]) {
+      const res = await me.client.get(`/users/search?q=${encodeURIComponent(q)}`);
+      expectError(res, 400, "VALIDATION_ERROR");
+      assert.match(JSON.stringify(res.body), /Nhập từ khóa/, `${JSON.stringify(q)} → "Nhập từ khóa"`);
+    }
+  });
 });
 
 describe("Kết bạn", () => {
