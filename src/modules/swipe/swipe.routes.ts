@@ -44,7 +44,8 @@ registry.registerPath({
   summary: "Thích / Bỏ qua một người ở màn Khám phá",
   description:
     "Người đã vuốt sẽ không hiện lại ở GET /discover. Thích mà người kia đã thích mình thì thành match: " +
-    "trả `matched: true` kèm thông tin match, và cả hai nhận thông báo NEW_MATCH.",
+    "trả `matched: true` kèm thông tin match, và cả hai nhận thông báo NEW_MATCH. " +
+    "Thích mà người kia chưa vuốt mình thì họ nhận push `NEW_LIKE` và thấy mình ở GET /likes/received.",
   request: { body: { content: { "application/json": { schema: SwipeBody } } } },
   responses: {
     201: json(SwipeResponse, "Đã lưu lượt vuốt"),

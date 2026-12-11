@@ -11,6 +11,7 @@ const USER_NOT_FOUND = () => new HttpError(404, "USER_NOT_FOUND", "Không tìm t
 /**
  * Thích hoặc bỏ qua một người. Mỗi người chỉ vuốt một người một lần (unique swiper + target).
  * Thích mà người kia đã thích mình từ trước thì thành match và cả hai nhận thông báo NEW_MATCH.
+ * Thích mà người kia chưa vuốt mình thì họ nhận push NEW_LIKE (để mở "Ai đã thích bạn").
  */
 export async function swipe(userId: string, targetId: string, action: SwipeAction) {
   await requireCompletedProfile(userId);
@@ -21,7 +22,7 @@ export async function swipe(userId: string, targetId: string, action: SwipeActio
   if (!target?.birthDate || !target.gender || (await isBlockedEither(userId, targetId))) throw USER_NOT_FOUND();
 
   const pair = orderPair(userId, targetId);
-  const match = await prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx) => {
     // Khóa theo cặp: nếu 2 người bấm Thích cùng lúc, lần sau chờ lần trước xong mới kiểm tra,
     // nên không có chuyện cả hai đều không thấy lượt thích của nhau và mất match.
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${pair.userAId + ":" + pair.userBId}::text))`;
@@ -33,13 +34,15 @@ export async function swipe(userId: string, targetId: string, action: SwipeActio
       }
       throw err;
     }
-    if (action !== "LIKE") return null;
+    if (action !== "LIKE") return { match: null, notifyLike: false };
 
-    const likedBack = await tx.swipe.findFirst({
-      where: { swiperId: targetId, targetId: userId, action: { in: ["LIKE", "SUPER_LIKE"] } },
-      select: { id: true },
+    const theirs = await tx.swipe.findUnique({
+      where: { swiperId_targetId: { swiperId: targetId, targetId: userId } },
+      select: { action: true },
     });
-    if (!likedBack) return null;
+    // Người kia chưa vuốt mình: báo "có người thích bạn". Họ đã Bỏ qua mình thì không báo (không thích lại được nữa).
+    if (!theirs) return { match: null, notifyLike: true };
+    if (theirs.action === "PASS") return { match: null, notifyLike: false };
 
     const created = await tx.match.create({ data: pair });
     await tx.notification.createMany({
@@ -48,10 +51,14 @@ export async function swipe(userId: string, targetId: string, action: SwipeActio
         { userId: targetId, actorId: userId, type: "NEW_MATCH", data: { matchId: created.id } },
       ],
     });
-    return created;
+    return { match: created, notifyLike: false };
   });
 
-  if (!match) return { matched: false, match: null };
+  if (!result.match) {
+    if (result.notifyLike) void pushNewLike(userId, targetId);
+    return { matched: false, match: null };
+  }
+  const match = result.match;
   const [cards, me] = await Promise.all([
     loadCards(userId, [targetId]),
     prisma.profile.findUnique({ where: { userId }, select: { displayName: true } }),
@@ -66,6 +73,24 @@ export async function swipe(userId: string, targetId: string, action: SwipeActio
   void sendPush([targetId], matchPush(me?.displayName ?? "một người", userId));
   void sendPush([userId], matchPush(card.displayName, targetId));
   return { matched: true, match: { id: match.id, createdAt: match.createdAt.toISOString(), user: card } };
+}
+
+/**
+ * Push NEW_LIKE cho người vừa được thích (chưa thành match). Chỉ push, không lưu bảng notifications.
+ * Chạy nền (nơi gọi không await), không ném lỗi.
+ */
+async function pushNewLike(likerId: string, targetId: string) {
+  try {
+    const me = await prisma.profile.findUnique({ where: { userId: likerId }, select: { displayName: true } });
+    const name = me?.displayName ?? "Một người";
+    await sendPush([targetId], {
+      title: "Có người vừa thích bạn 💘",
+      body: `${name} đã thích bạn. Thích lại để match nhé!`,
+      data: { type: "NEW_LIKE", userId: likerId },
+    });
+  } catch (err) {
+    console.error("[push] NEW_LIKE lỗi:", err);
+  }
 }
 
 /**
