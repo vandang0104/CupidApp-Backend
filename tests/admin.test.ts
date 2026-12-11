@@ -333,6 +333,8 @@ describe("Bài viết, bình luận, match", () => {
     assert.equal((await b.client.get("/matches")).body.items.length, 0);
     expectError(await a.client.post(`/conversations/${conv.body.id}/messages`, { content: "?" }), 403, "CHAT_NOT_ALLOWED");
     assert.ok(!(await admin.client.get("/admin/matches?limit=100")).body.items.some((m: any) => m.id === m1));
+    // Admin hủy KHÁC người dùng tự hủy: giữ lượt vuốt, hai người không gặp lại / không vuốt lại nhau
+    expectError(await a.client.post("/swipes", { targetId: b.id, action: "LIKE" }), 409, "ALREADY_SWIPED");
 
     // Là bạn bè thì vẫn chat được sau khi admin hủy match
     const convCD = await c.client.post("/conversations", { userId: d.id });

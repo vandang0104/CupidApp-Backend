@@ -110,8 +110,61 @@ describe("Hủy match và chặn", () => {
     expectError(await a.client.delete(`/matches/${matchId}`), 404, "MATCH_NOT_FOUND");
     assert.equal((await b.client.get("/matches")).body.items.length, 0);
     assert.equal((await a.client.get(`/users/${b.id}`)).body.matchId, null);
-    // Không vuốt lại nhau được (swipe vẫn còn)
-    expectError(await a.client.post("/swipes", { targetId: b.id, action: "LIKE" }), 409, "ALREADY_SWIPED");
+    // Hủy match xóa lượt vuốt 2 chiều (quyết định 11/12/2026): như chưa từng vuốt
+    assert.equal((await a.client.get(`/users/${b.id}`)).body.mySwipe, null);
+    assert.equal((await b.client.get(`/users/${a.id}`)).body.mySwipe, null);
+  });
+
+  it("hủy match → gặp lại ở Khám phá; thích nhau lại → match lại cùng matchId, cùng hội thoại cũ, tin cũ còn", async () => {
+    const spot = { latitude: 20 + Math.random(), longitude: 50 + Math.random() };
+    const a = await registerUser(server.url, { gender: "FEMALE", location: spot });
+    const b = await registerUser(server.url, { gender: "MALE", location: spot });
+    const matchId = await makeMatch(a, b);
+    const conv = await a.client.post("/conversations", { userId: b.id });
+    assert.ok(conv.status === 200 || conv.status === 201, JSON.stringify(conv.body));
+    assert.equal((await a.client.post(`/conversations/${conv.body.id}/messages`, { content: "tin trước khi hủy" })).status, 201);
+
+    const sees = async (viewer: typeof a, other: typeof b) =>
+      (await viewer.client.get("/discover?limit=30")).body.items.some((i: any) => i.id === other.id);
+    assert.equal(await sees(a, b), false, "đang match thì không hiện ở Khám phá");
+
+    assert.equal((await a.client.delete(`/matches/${matchId}`)).status, 204);
+    assert.equal(await sees(a, b), true, "A thấy lại B");
+    assert.equal(await sees(b, a), true, "B thấy lại A");
+    for (const [u, other] of [[a, b], [b, a]] as const) {
+      assert.ok(!(await u.client.get("/likes/received")).body.items.some((i: any) => i.user.id === other.id), "không còn ở Ai đã thích bạn");
+      assert.ok(!(await u.client.get("/swipes/history")).body.items.some((i: any) => i.user.id === other.id), "lịch sử vuốt mất lượt đó");
+    }
+    assert.equal(await prisma.swipe.count({ where: { OR: [{ swiperId: a.id, targetId: b.id }, { swiperId: b.id, targetId: a.id }] } }), 0);
+    expectError(await a.client.post(`/conversations/${conv.body.id}/messages`, { content: "?" }), 403, "CHAT_NOT_ALLOWED");
+
+    // Thích nhau lại: B thích trước → A thấy B ở Ai đã thích bạn → A thích lại → match
+    assert.deepEqual((await b.client.post("/swipes", { targetId: a.id, action: "LIKE" })).body, { matched: false, match: null });
+    assert.equal((await a.client.get("/likes/received")).body.items[0].user.id, b.id);
+    const again = await a.client.post("/swipes", { targetId: b.id, action: "LIKE" });
+    assert.equal(again.status, 201, JSON.stringify(again.body));
+    assert.equal(again.body.matched, true);
+    assert.equal(again.body.match.id, matchId, "hồi sinh dòng match cũ");
+    assert.equal(await prisma.match.count({ where: { userAId: [a.id, b.id].sort()[0], userBId: [a.id, b.id].sort()[1] } }), 1);
+    const stored = await prisma.match.findUnique({ where: { id: matchId } });
+    assert.equal(stored!.unmatchedAt, null);
+    assert.equal(stored!.unmatchedById, null);
+    const notis = await prisma.notification.count({ where: { userId: { in: [a.id, b.id] }, type: "NEW_MATCH" } });
+    assert.equal(notis, 4, "match lại cũng có 2 thông báo NEW_MATCH");
+
+    for (const [u, other] of [[a, b], [b, a]] as const) {
+      const list = (await u.client.get("/matches")).body.items;
+      assert.equal(list.length, 1);
+      assert.equal(list[0].user.id, other.id);
+      assert.equal(list[0].conversationId, conv.body.id, "đúng hội thoại cũ");
+    }
+    const msgs = await b.client.get(`/conversations/${conv.body.id}/messages`);
+    assert.ok(msgs.body.items.some((m: any) => m.content === "tin trước khi hủy"), "tin cũ còn");
+    assert.equal((await b.client.post(`/conversations/${conv.body.id}/messages`, { content: "chat lại" })).status, 201);
+
+    // Hủy lần nữa vẫn được, và lại gặp nhau
+    assert.equal((await b.client.delete(`/matches/${matchId}`)).status, 204);
+    assert.equal(await sees(a, b), true);
   });
 
   it("chặn: tự hủy match, hồ sơ 404 cả hai chiều, không hiện ở Khám phá; bỏ chặn không tự match lại", async () => {
@@ -143,5 +196,9 @@ describe("Hủy match và chặn", () => {
     expectError(await a.client.delete(`/blocks/${b.id}`), 404, "BLOCK_NOT_FOUND");
     assert.equal((await a.client.get(`/users/${b.id}`)).status, 200);
     assert.equal((await a.client.get("/matches")).body.items.length, 0, "bỏ chặn không tự match lại");
+    // Chặn KHÁC hủy match: lượt vuốt còn, bỏ chặn rồi vẫn không gặp lại ở Khám phá, không vuốt lại được
+    assert.ok(!(await a.client.get("/discover?limit=30")).body.items.some((i: any) => i.id === b.id), "bỏ chặn vẫn không gặp lại");
+    assert.ok(!(await b.client.get("/discover?limit=30")).body.items.some((i: any) => i.id === a.id));
+    expectError(await a.client.post("/swipes", { targetId: b.id, action: "LIKE" }), 409, "ALREADY_SWIPED");
   });
 });
