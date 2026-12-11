@@ -58,7 +58,7 @@ registry.registerPath({
   description:
     "Hai người biến khỏi danh sách match của nhau. Lượt vuốt giữa hai người bị xóa (cũng mất khỏi /swipes/history), " +
     "nên họ **lại hiện ở Khám phá của nhau** (nếu qua bộ lọc) như chưa từng vuốt; thích nhau lại thì match lại " +
-    "(cùng matchId cũ, cùng hội thoại cũ). Hội thoại và tin nhắn giữ nguyên. Khác với chặn: chặn thì không gặp lại.",
+    "(cùng matchId cũ, cùng hội thoại cũ). Hội thoại và tin nhắn giữ nguyên.",
   request: { params: MatchIdParams },
   responses: { 204: noContent, ...errors({ ...authErrors, 404: "MATCH_NOT_FOUND" }) },
 });
@@ -87,8 +87,9 @@ registry.registerPath({
   security,
   summary: "Chặn một người",
   description:
-    "Tự hủy match và xóa quan hệ bạn bè giữa hai người. Sau đó hai bên không thấy nhau ở Khám phá, " +
-    "không xem được hồ sơ và không nhắn tin được. Chặn lại người đã chặn thì vẫn trả 204.",
+    "Tự hủy match, xóa quan hệ bạn bè (kể cả lời mời đang chờ) và xóa lượt vuốt giữa hai người (mất khỏi " +
+    "/swipes/history). Trong lúc chặn, hai bên không thấy nhau ở Khám phá, không xem được hồ sơ, không vuốt và " +
+    "không nhắn tin được. Chặn lại người đã chặn thì vẫn trả 204.",
   request: { body: { content: { "application/json": { schema: BlockBody } } } },
   responses: { 204: noContent, ...errors({ ...authErrors, 400: "VALIDATION_ERROR, CANNOT_BLOCK_SELF", 404: "USER_NOT_FOUND" }) },
 });
@@ -104,7 +105,10 @@ registry.registerPath({
   tags: blockTags,
   security,
   summary: "Bỏ chặn",
-  description: "Match đã hủy khi chặn không tự quay lại.",
+  description:
+    "Bỏ chặn xong hai người là **người lạ hoàn toàn**: lại hiện ở Khám phá của nhau (nếu qua bộ lọc), " +
+    "mySwipe = null, vuốt / kết bạn lại được. Match và bạn bè đã mất khi chặn **không** tự quay lại; " +
+    "thích nhau lại thì match lại (cùng matchId cũ, cùng hội thoại cũ).",
   request: { params: UserIdParams },
   responses: { 204: noContent, ...errors({ ...authErrors, 404: "BLOCK_NOT_FOUND" }) },
 });

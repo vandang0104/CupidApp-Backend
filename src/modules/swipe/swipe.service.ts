@@ -26,6 +26,9 @@ export async function swipe(userId: string, targetId: string, action: SwipeActio
     // Khóa theo cặp: nếu 2 người bấm Thích cùng lúc, lần sau chờ lần trước xong mới kiểm tra,
     // nên không có chuyện cả hai đều không thấy lượt thích của nhau và mất match.
     await lockPair(tx, userId, targetId);
+    // Kiểm tra chặn lại sau khi có khóa: nếu người kia vừa chặn (block() cũng khóa cặp và xóa lượt vuốt),
+    // không được ghi lượt vuốt mới sót lại sau khi chặn.
+    if (await isBlockedEither(userId, targetId, tx)) throw USER_NOT_FOUND();
     try {
       await tx.swipe.create({ data: { swiperId: userId, targetId, action } });
     } catch (err) {

@@ -18,8 +18,9 @@ export const otherOf = (pair: { userAId: string; userBId: string }, me: string) 
 export const orderPair = (a: string, b: string) => (a < b ? { userAId: a, userBId: b } : { userAId: b, userBId: a });
 
 /**
- * Khóa theo cặp trong transaction (pg_advisory_xact_lock, tự nhả khi transaction xong). Vuốt và hủy match của cùng
- * một cặp chạy lần lượt: hai người bấm Thích cùng lúc không mất match, hủy match không chen giữa lúc đang tạo match.
+ * Khóa theo cặp trong transaction (pg_advisory_xact_lock, tự nhả khi transaction xong). Vuốt, hủy match và chặn của
+ * cùng một cặp chạy lần lượt: hai người bấm Thích cùng lúc không mất match, hủy match / chặn không chen giữa lúc đang
+ * tạo match.
  */
 export async function lockPair(tx: Pick<typeof prisma, "$executeRaw">, a: string, b: string) {
   const pair = orderPair(a, b);

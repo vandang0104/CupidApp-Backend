@@ -43,7 +43,7 @@ const MATCH_NOT_FOUND = () => new HttpError(404, "MATCH_NOT_FOUND", "Không tìm
  * Hủy match (quyết định 11/12/2026: hủy xong được gặp lại). Không xóa dòng match: đánh dấu unmatchedAt / ai hủy,
  * và dòng này được hồi sinh nếu hai người thích nhau lại (swipe.service). Trong CÙNG transaction xóa 2 lượt vuốt
  * giữa hai người, nên họ lại hiện ở Khám phá của nhau như chưa từng vuốt. Hội thoại, tin nhắn giữ nguyên.
- * Chặn (block) và admin hủy match KHÔNG đi qua đây: lượt vuốt còn, hai người không gặp lại.
+ * Chặn (block) cũng xóa lượt vuốt (xem block()). Admin hủy match KHÔNG đi qua đây: lượt vuốt còn, hai người không gặp lại.
  */
 export async function unmatch(userId: string, matchId: string) {
   await prisma.$transaction(async (tx) => {
@@ -72,23 +72,39 @@ export async function unmatch(userId: string, matchId: string) {
 
 // ── Chặn ──
 
-/** Chặn: tự hủy match và xóa quan hệ bạn bè (kể cả lời mời đang chờ). Chặn lại người đã chặn thì không lỗi. */
+/**
+ * Chặn: tự hủy match, xóa quan hệ bạn bè (kể cả lời mời đang chờ) và xóa 2 lượt vuốt giữa hai người, nên bỏ chặn
+ * xong hai người là người lạ hoàn toàn: gặp lại ở Khám phá, vuốt / ghép đôi lại được (match lại thì hồi sinh dòng
+ * match cũ, như sau khi hủy match). Chặn lại người đã chặn thì không lỗi.
+ */
 export async function block(userId: string, targetId: string) {
   if (targetId === userId) throw new HttpError(400, "CANNOT_BLOCK_SELF", "Không thể tự chặn chính mình");
   const exists = await prisma.user.findUnique({ where: { id: targetId }, select: { id: true } });
   if (!exists) throw new HttpError(404, "USER_NOT_FOUND", "Không tìm thấy người dùng");
 
   const pair = orderPair(userId, targetId);
-  await prisma.$transaction([
-    prisma.block.createMany({ data: [{ blockerId: userId, blockedId: targetId }], skipDuplicates: true }),
-    prisma.match.updateMany({
+  await prisma.$transaction(async (tx) => {
+    // Khóa theo cặp: không chen giữa lúc người kia đang vuốt / hủy match (swipe kiểm tra chặn lại sau khi có khóa).
+    await lockPair(tx, userId, targetId);
+    await tx.block.createMany({ data: [{ blockerId: userId, blockedId: targetId }], skipDuplicates: true });
+    await tx.match.updateMany({
       where: { ...pair, unmatchedAt: null },
       data: { unmatchedAt: new Date(), unmatchedById: userId },
-    }),
-    prisma.friendship.deleteMany({ where: pair }),
-  ]);
+    });
+    await tx.friendship.deleteMany({ where: pair });
+    await tx.swipe.deleteMany({
+      where: {
+        OR: [
+          { swiperId: userId, targetId },
+          { swiperId: targetId, targetId: userId },
+        ],
+      },
+    });
+  });
   endCallBetween(userId, targetId, "BLOCKED");
 }
+
+/** Bỏ chặn: chỉ xóa dòng chặn, không khôi phục bạn bè / match (lượt vuốt đã xóa lúc chặn). */
 
 export async function unblock(userId: string, targetId: string) {
   const { count } = await prisma.block.deleteMany({ where: { blockerId: userId, blockedId: targetId } });
