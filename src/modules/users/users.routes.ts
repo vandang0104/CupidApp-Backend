@@ -25,7 +25,16 @@ const UserIdParams = z.object({ userId: z.uuid() });
 // ── Tìm kiếm (đặt trước /:userId để "search" không bị hiểu là id) ──
 
 const SearchQuery = z.object({
-  q: z.string().trim().min(1, "Nhập từ khóa").max(50).openapi({ example: "thao", description: "UID (uuid) chính xác, hoặc một phần tên tài khoản / tên hiển thị" }),
+  // Username lưu không có "@", nhưng người dùng hay gõ "@cupid_83920417": bỏ mọi "@" ở đầu rồi mới xét độ dài.
+  q: z
+    .string()
+    .trim()
+    .transform((s) => s.replace(/^@+/, "").trim())
+    .pipe(z.string().min(1, "Nhập từ khóa").max(50))
+    .openapi({
+      example: "thao",
+      description: "UID (uuid) chính xác, hoặc một phần tên tài khoản / tên hiển thị. Có thể gõ @tên_tài_khoản (bỏ @ ở đầu)",
+    }),
   limit: z.coerce.number().int().min(1).max(50).default(20),
   offset: z.coerce.number().int().min(0).default(0),
 });
@@ -48,7 +57,9 @@ registry.registerPath({
   summary: "Tìm người theo UID hoặc tên tài khoản / tên hiển thị (màn Tìm bạn)",
   description:
     "q là uuid thì tìm đúng người đó. Không thì tìm username hoặc displayName CHỨA q, không phân biệt hoa thường và dấu " +
-    "(\"thao\" tìm được \"Thảo Linh\"). Ẩn chính mình và người có chặn. Mỗi kết quả kèm friendStatus để hiện đúng nút.",
+    "(\"thao\" tìm được \"Thảo Linh\"). Gõ được dạng @tên_tài_khoản: mọi dấu @ ở đầu q bị bỏ trước khi tìm " +
+      "(\"@cupid_83920417\" = \"cupid_83920417\"); q chỉ có @ → 400. " +
+      "Ẩn chính mình và người có chặn. Mỗi kết quả kèm friendStatus để hiện đúng nút.",
   request: { query: SearchQuery },
   responses: { 200: json(SearchResult), ...errors({ ...authErrors, 400: "VALIDATION_ERROR" }) },
 });
