@@ -22,6 +22,7 @@ Backend cho app hẹn hò **CupidApp** (Android). Node.js + TypeScript + Express
 | Vuốt, match, chặn, xem hồ sơ người khác | [docs/android-swipe-match.md](docs/android-swipe-match.md) |
 | Chat realtime (socket), push FCM, thông báo | [docs/android-chat-push.md](docs/android-chat-push.md) |
 | Tìm bạn, kết bạn, bài viết | [docs/android-social.md](docs/android-social.md) |
+| Video call (ZEGOCLOUD + báo cuộc gọi qua socket) | [docs/android-video-call.md](docs/android-video-call.md) |
 | Chiều cao màn 4.5 | (đã gộp vào Swagger `PATCH /me`, `PUT /me/preferences`) |
 | Gọi thử bằng Postman | Import `docs/postman/CupidApp.postman_collection.json` + environment `CupidApp-VPS`. Đăng nhập xong token tự lưu vào biến. |
 
@@ -45,6 +46,7 @@ Quy ước chung của mọi API:
 | Thông báo | `POST/DELETE /me/devices` (FCM token), `GET /notifications`, `POST /notifications/read`; push khi match, tin nhắn, kết bạn, bình luận, cảm xúc |
 | Bạn bè | `GET /users/search`, `POST/GET /friends/requests`, `POST .../accept`, `DELETE .../:id`, `GET /friends`, `DELETE /friends/:userId` |
 | Bài viết | `POST /posts`, `GET /feed`, `GET /users/:id/posts`, `GET/DELETE /posts/:id`, bình luận, cảm xúc |
+| Cuộc gọi | `POST /calls`, `POST /calls/:id/accept`, `reject`, `cancel`, `end`, `GET /calls/current`; socket `call:*`, push `INCOMING_CALL`, `MISSED_CALL` |
 | Admin | `/admin/me`, `/admin/stats`, `/admin/users` (tìm, chi tiết, `lock`, `unlock`), `/admin/posts` (bình luận, xóa), `/admin/comments/:id`, `/admin/matches` (hủy) |
 
 Luật chat: nhắn tin được khi **đang match hoặc là bạn bè**, và không ai chặn ai. Kiểm tra lại mỗi lần gửi.
@@ -53,7 +55,7 @@ Luật chat: nhắn tin được khi **đang match hoặc là bạn bè**, và k
 
 ```powershell
 npm install                 # cài thư viện, tự sinh Prisma client
-copy .env.example .env      # điền JWT_SECRET (và Cloudinary, SMTP, Firebase nếu cần)
+copy .env.example .env      # điền JWT_SECRET (và Cloudinary, SMTP, Firebase, ZEGO_APP_ID + ZEGO_SERVER_SECRET nếu cần)
 npm run db:up               # PostgreSQL trong Docker (cần Docker Desktop)
 npm run db:deploy           # áp migration
 npm run dev                 # http://localhost:3000, Swagger ở /docs
