@@ -7,7 +7,7 @@
 // Quy tắc: push KHÔNG BAO GIỜ làm hỏng hay làm chậm request chính. Mọi hàm ở đây bắt hết lỗi,
 // và nơi gọi dùng `void sendPush(...)` (không await) để trả response ngay.
 import { cert, getApps, initializeApp, type App } from "firebase-admin/app";
-import { getMessaging } from "firebase-admin/messaging";
+import { getMessaging, type MulticastMessage } from "firebase-admin/messaging";
 import { env } from "../config/env.js";
 import { prisma } from "./prisma.js";
 
@@ -32,7 +32,45 @@ export type PushPayload = {
   channelId?: string;
   /** FCM bỏ push nếu chưa tới máy sau ngần này ms (vd cuộc gọi đến đã hết đổ chuông). Mặc định không giới hạn. */
   ttlMs?: number;
+  /**
+   * Push chỉ có `data` (không có `notification`): Android KHÔNG tự hiện thông báo mà luôn gọi `onMessageReceived`
+   * của app, kể cả khi app đã tắt. Dùng cho cuộc gọi, để app tự bật màn gọi và tự tắt chuông.
+   * `title`, `body` được chép vào `data`; `channelId` bị bỏ qua (app tự chọn kênh khi hiện).
+   */
+  dataOnly?: boolean;
 };
+
+/** Message FCM (chưa có danh sách token) dựng từ payload. */
+export function buildPushMessage(payload: PushPayload): Omit<MulticastMessage, "tokens"> {
+  const ttl = payload.ttlMs !== undefined ? { ttl: payload.ttlMs } : {};
+  if (payload.dataOnly) {
+    return {
+      data: { ...payload.data, title: payload.title, body: payload.body },
+      android: { priority: "high", ...ttl },
+    };
+  }
+  return {
+    notification: { title: payload.title, body: payload.body },
+    data: payload.data,
+    android: {
+      priority: "high",
+      ...ttl,
+      notification: { channelId: payload.channelId ?? "cupid_default", sound: "default" },
+    },
+  };
+}
+
+type PushListener = (userIds: string[], message: Omit<MulticastMessage, "tokens">) => void;
+const listeners = new Set<PushListener>();
+
+/**
+ * Nghe mọi push sắp gửi (kể cả khi chưa cấu hình Firebase). Chỉ dùng trong test để kiểm tra nội dung push.
+ * Trả hàm hủy đăng ký.
+ */
+export function onPush(listener: PushListener): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
 
 // FCM báo token này không còn dùng được (app gỡ, token đổi, token rác): xóa khỏi DB để lần sau không gửi nữa.
 const DEAD_TOKEN_CODES = new Set([
@@ -49,6 +87,8 @@ export async function sendPush(userIds: string[], payload: PushPayload): Promise
   try {
     const targets = [...new Set(userIds)];
     if (targets.length === 0) return NOTHING;
+    const message = buildPushMessage(payload);
+    for (const l of listeners) l(targets, message);
     if (!pushEnabled) {
       console.log(`[push] bỏ qua (chưa cấu hình FIREBASE_SERVICE_ACCOUNT): ${payload.data.type} → ${targets.length} người`);
       return NOTHING;
@@ -57,19 +97,7 @@ export async function sendPush(userIds: string[], payload: PushPayload): Promise
     if (devices.length === 0) return NOTHING;
     const tokens = devices.map((d) => d.token);
 
-    const result = await getMessaging(firebaseApp()).sendEachForMulticast(
-      {
-        tokens,
-        notification: { title: payload.title, body: payload.body },
-        data: payload.data,
-        android: {
-          priority: "high",
-          ...(payload.ttlMs !== undefined && { ttl: payload.ttlMs }),
-          notification: { channelId: payload.channelId ?? "cupid_default", sound: "default" },
-        },
-      },
-      env.PUSH_DRY_RUN,
-    );
+    const result = await getMessaging(firebaseApp()).sendEachForMulticast({ tokens, ...message }, env.PUSH_DRY_RUN);
 
     const dead = result.responses.flatMap((r, i) => (!r.success && r.error && DEAD_TOKEN_CODES.has(r.error.code) ? [tokens[i]] : []));
     if (dead.length > 0) await prisma.deviceToken.deleteMany({ where: { token: { in: dead } } });
