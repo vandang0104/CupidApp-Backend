@@ -19,6 +19,25 @@ let io: Server<any, any, any, SocketData> | null = null;
 /** Số kết nối đang mở của từng người. Không có trong Map = offline. */
 const connections = new Map<string, number>();
 
+/**
+ * Nơi khác (module calls) đăng ký nghe khi một người có kết nối đầu tiên (online) hoặc mất kết nối cuối cùng (offline).
+ * Dùng cách đăng ký thay vì import thẳng module đó để socket.ts không phụ thuộc vòng vào module nghiệp vụ.
+ */
+type PresenceListener = (userId: string, online: boolean) => void;
+const presenceListeners: PresenceListener[] = [];
+export function onPresenceChange(listener: PresenceListener) {
+  presenceListeners.push(listener);
+}
+function notifyPresence(userId: string, online: boolean) {
+  for (const listener of presenceListeners) {
+    try {
+      listener(userId, online);
+    } catch (err) {
+      console.error("[socket] presence listener lỗi:", err);
+    }
+  }
+}
+
 export const userRoom = (userId: string) => `user:${userId}`;
 export const isOnline = (userId: string) => (connections.get(userId) ?? 0) > 0;
 
@@ -71,7 +90,10 @@ async function onConnection(socket: Socket<any, any, any, SocketData>) {
 
   const count = (connections.get(userId) ?? 0) + 1;
   connections.set(userId, count);
-  if (count === 1) void broadcastPresence(userId, true);
+  if (count === 1) {
+    notifyPresence(userId, true);
+    void broadcastPresence(userId, true);
+  }
 
   // Người dùng đang gõ trong hội thoại: chuyển cho người kia nếu còn quyền chat.
   socket.on("typing:start", (payload: { conversationId?: unknown } | undefined) => void relayTyping(userId, payload?.conversationId, true));
@@ -84,6 +106,7 @@ async function onConnection(socket: Socket<any, any, any, SocketData>) {
       return;
     }
     connections.delete(userId);
+    notifyPresence(userId, false);
     void broadcastPresence(userId, false);
   });
 }
