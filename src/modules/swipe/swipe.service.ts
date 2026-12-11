@@ -68,6 +68,47 @@ export async function swipe(userId: string, targetId: string, action: SwipeActio
   return { matched: true, match: { id: match.id, createdAt: match.createdAt.toISOString(), user: card } };
 }
 
+/**
+ * "Ai đã thích bạn": những người đã Thích mình (kể cả SUPER_LIKE cũ) mà mình CHƯA vuốt họ, mới nhất trước.
+ * Mình Thích lại (POST /swipes LIKE) thì thành match; Bỏ qua (PASS) thì thôi; cả hai cách đều làm họ biến khỏi đây.
+ * Loại: có chặn (2 chiều), tài khoản bị khóa, chưa xong hồ sơ. `total` đếm theo đúng điều kiện đó (badge trên app).
+ */
+export async function receivedLikes(userId: string, limit: number, offset: number) {
+  await requireCompletedProfile(userId);
+  const where = {
+    targetId: userId,
+    action: { in: ["LIKE", "SUPER_LIKE"] },
+    swiper: {
+      lockedAt: null,
+      profile: { birthDate: { not: null }, gender: { not: null } },
+      swipesReceived: { none: { swiperId: userId } },
+      blocksMade: { none: { blockedId: userId } },
+      blocksReceived: { none: { blockerId: userId } },
+    },
+  } satisfies Prisma.SwipeWhereInput;
+
+  const [rows, total] = await Promise.all([
+    prisma.swipe.findMany({
+      where,
+      orderBy: [{ createdAt: "desc" }, { id: "asc" }],
+      take: limit + 1,
+      skip: offset,
+      select: { swiperId: true, createdAt: true },
+    }),
+    prisma.swipe.count({ where }),
+  ]);
+  const page = rows.slice(0, limit);
+  const cards = await loadCards(userId, page.map((r) => r.swiperId));
+  return {
+    items: page.flatMap((r) => {
+      const user = cards.get(r.swiperId);
+      return user ? [{ likedAt: r.createdAt.toISOString(), user }] : [];
+    }),
+    hasMore: rows.length > limit,
+    total,
+  };
+}
+
 /** Lịch sử vuốt của tôi, mới nhất trước. Ẩn người đã chặn / chặn mình. */
 export async function history(userId: string, action: SwipeAction | undefined, limit: number, offset: number) {
   const rows = await prisma.swipe.findMany({

@@ -82,3 +82,46 @@ registry.registerPath({
   request: { query: HistoryQuery },
   responses: { 200: json(HistoryResponse), ...errors(authErrors) },
 });
+
+// ── Ai đã thích bạn: /likes ──
+
+export const likesRouter = Router();
+likesRouter.use(requireAuth);
+
+const ReceivedLikesQuery = z.object({
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+  offset: z.coerce.number().int().min(0).default(0),
+});
+const ReceivedLikesResponse = z
+  .object({
+    items: z.array(
+      z.object({
+        likedAt: z.string().openapi({ example: "2026-12-11T08:30:00.000Z", description: "Lúc người đó bấm Thích mình" }),
+        user: UserCard,
+      }),
+    ),
+    hasMore: z.boolean().openapi({ description: "true: gọi tiếp với offset += limit" }),
+    total: z.number().int().openapi({ example: 3, description: "Tổng số người đang chờ mình trả lời (badge)" }),
+  })
+  .openapi("ReceivedLikes");
+
+likesRouter.get("/received", async (req, res) => {
+  const { limit, offset } = ReceivedLikesQuery.parse(req.query);
+  res.json(await swipes.receivedLikes(currentUserId(res), limit, offset));
+});
+registry.registerPath({
+  method: "get",
+  path: "/likes/received",
+  tags,
+  security,
+  summary: "Ai đã thích bạn: người đã Thích mình mà mình chưa vuốt, mới nhất trước",
+  description:
+    "Chấp nhận = `POST /swipes { targetId: user.id, action: \"LIKE\" }` (ra `matched: true`); " +
+    "Bỏ qua = `POST /swipes { targetId: user.id, action: \"PASS\" }`. Sau khi vuốt, người đó biến khỏi danh sách. " +
+    "Không gồm người có chặn (2 chiều), bị khóa, chưa xong hồ sơ.",
+  request: { query: ReceivedLikesQuery },
+  responses: {
+    200: json(ReceivedLikesResponse),
+    ...errors({ ...authErrors, 400: "VALIDATION_ERROR (limit 1–50)", 409: "PROFILE_INCOMPLETE" }),
+  },
+});

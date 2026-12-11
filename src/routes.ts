@@ -10,7 +10,7 @@ import { blockRouter, matchRouter } from "./modules/match/match.routes.js";
 import { devicesRouter, notificationsRouter } from "./modules/notifications/notifications.routes.js";
 import { commentsRouter, feedRouter, postsRouter } from "./modules/posts/posts.routes.js";
 import { meRouter } from "./modules/profile/profile.routes.js";
-import { swipeRouter } from "./modules/swipe/swipe.routes.js";
+import { likesRouter, swipeRouter } from "./modules/swipe/swipe.routes.js";
 import { usersRouter } from "./modules/users/users.routes.js";
 
 // Router gốc cho mọi API, gắn ở /api/v1.
@@ -21,6 +21,7 @@ apiRouter.use("/me/devices", devicesRouter);
 apiRouter.use("/me", meRouter);
 apiRouter.use("/discover", discoverRouter);
 apiRouter.use("/swipes", swipeRouter);
+apiRouter.use("/likes", likesRouter);
 apiRouter.use("/matches", matchRouter);
 apiRouter.use("/blocks", blockRouter);
 apiRouter.use("/users", usersRouter);
