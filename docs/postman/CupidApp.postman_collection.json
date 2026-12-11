@@ -126,6 +126,14 @@
     {
       "key": "adminMatchId",
       "value": ""
+    },
+    {
+      "key": "callId",
+      "value": ""
+    },
+    {
+      "key": "myUserId",
+      "value": ""
     }
   ],
   "item": [
@@ -2387,6 +2395,700 @@
         }
       ],
       "description": "Giai đoạn 3. Hợp đồng: docs/android-social.md"
+    },
+    {
+      "name": "Cuộc gọi",
+      "description": "Video call: báo cuộc gọi qua REST + socket, hình/tiếng do ZEGOCLOUD. Cần 2 tài khoản đã match hoặc là bạn: đăng nhập người gọi → Gọi video; đăng nhập người nhận → Cuộc gọi hiện tại → Nghe. Xem docs/android-video-call.md.",
+      "item": [
+        {
+          "name": "Gọi video",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/calls",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "calls"
+              ]
+            },
+            "description": "Gọi người có id {{targetUserId}} (phải đang match hoặc là bạn bè). 201 { call, zego }, call.status = RINGING; người kia nhận socket call:incoming (offline thì push INCOMING_CALL). 30 giây không ai nghe → call:missed. callId tự lưu.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"calleeId\": \"{{targetUserId}}\",\n  \"type\": \"VIDEO\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (res.call) { pm.collectionVariables.set('callId', res.call.id); console.log(res.call.status + ' ' + res.call.type + ' với ' + (res.call.peer ? res.call.peer.displayName : '?') + (res.zego ? ' | phòng ' + res.zego.roomId : '')); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Gọi thoại",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/calls",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "calls"
+              ]
+            },
+            "description": "Như Gọi video, type AUDIO. callId tự lưu.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"calleeId\": \"{{targetUserId}}\",\n  \"type\": \"AUDIO\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (res.call) { pm.collectionVariables.set('callId', res.call.id); console.log(res.call.status + ' ' + res.call.type + ' với ' + (res.call.peer ? res.call.peer.displayName : '?') + (res.zego ? ' | phòng ' + res.zego.roomId : '')); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cuộc gọi hiện tại",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/calls/current",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "calls",
+                "current"
+              ]
+            },
+            "description": "Cuộc gọi chưa kết thúc của mình, { call: null } nếu không có. Có zego khi đã ACCEPTED. App gọi khi mở lại. callId tự lưu."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (res.call) { pm.collectionVariables.set('callId', res.call.id); console.log(res.call.status + ' ' + res.call.type + ' với ' + (res.call.peer ? res.call.peer.displayName : '?') + (res.zego ? ' | phòng ' + res.zego.roomId : '')); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Nghe (người nhận)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/calls/{{callId}}/accept",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "calls",
+                "{{callId}}",
+                "accept"
+              ]
+            },
+            "description": "Đăng nhập bằng tài khoản NGƯỜI NHẬN rồi gọi. RINGING → ACCEPTED, trả { call, zego }; người gọi nhận call:accepted."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (res.call) { pm.collectionVariables.set('callId', res.call.id); console.log(res.call.status + ' ' + res.call.type + ' với ' + (res.call.peer ? res.call.peer.displayName : '?') + (res.zego ? ' | phòng ' + res.zego.roomId : '')); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Từ chối (người nhận)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/calls/{{callId}}/reject",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "calls",
+                "{{callId}}",
+                "reject"
+              ]
+            },
+            "description": "Người nhận. RINGING → REJECTED; người gọi nhận call:rejected."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (res.call) { pm.collectionVariables.set('callId', res.call.id); console.log(res.call.status + ' ' + res.call.type + ' với ' + (res.call.peer ? res.call.peer.displayName : '?') + (res.zego ? ' | phòng ' + res.zego.roomId : '')); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Hủy (người gọi)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/calls/{{callId}}/cancel",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "calls",
+                "{{callId}}",
+                "cancel"
+              ]
+            },
+            "description": "Người gọi, khi đang đổ chuông. RINGING → CANCELLED; người nhận nhận call:cancelled."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (res.call) { pm.collectionVariables.set('callId', res.call.id); console.log(res.call.status + ' ' + res.call.type + ' với ' + (res.call.peer ? res.call.peer.displayName : '?') + (res.zego ? ' | phòng ' + res.zego.roomId : '')); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cúp máy",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/calls/{{callId}}/end",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "calls",
+                "{{callId}}",
+                "end"
+              ]
+            },
+            "description": "Một trong hai bên, khi đã ACCEPTED. → ENDED, endedReason HANGUP; người kia nhận call:ended."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (res.call) { pm.collectionVariables.set('callId', res.call.id); console.log(res.call.status + ' ' + res.call.type + ' với ' + (res.call.peer ? res.call.peer.displayName : '?') + (res.zego ? ' | phòng ' + res.zego.roomId : '')); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Lỗi: tự gọi mình (400 CANNOT_CALL_SELF)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/calls",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "calls"
+              ]
+            },
+            "description": "calleeId = id của chính mình (tự lấy từ accessToken).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"calleeId\": \"{{myUserId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Lấy id của chính mình từ accessToken (JWT, trường sub)",
+                  "const jwt = pm.collectionVariables.get('accessToken') || pm.environment.get('accessToken') || '';",
+                  "const part = (jwt.split('.')[1] || '').replace(/-/g, '+').replace(/_/g, '/');",
+                  "if (part) pm.collectionVariables.set('myUserId', JSON.parse(atob(part)).sub);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 CANNOT_CALL_SELF', () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('CANNOT_CALL_SELF');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Lỗi: body sai (400 VALIDATION_ERROR)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/calls",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "calls"
+              ]
+            },
+            "description": "calleeId không phải uuid, type không hợp lệ.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"calleeId\": \"abc\",\n  \"type\": \"SCREEN\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 VALIDATION_ERROR', () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('VALIDATION_ERROR');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Lỗi: người không tồn tại (404 USER_NOT_FOUND)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/calls",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "calls"
+              ]
+            },
+            "description": "calleeId là uuid không có trong hệ thống.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"calleeId\": \"00000000-0000-0000-0000-000000000000\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404 USER_NOT_FOUND', () => {",
+                  "  pm.response.to.have.status(404);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('USER_NOT_FOUND');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Lỗi: chưa match, không là bạn (403 CHAT_NOT_ALLOWED)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/calls",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "calls"
+              ]
+            },
+            "description": "Đặt targetUserId là một người chưa match và không là bạn (hoặc có chặn, hoặc đã bị khóa) rồi gửi.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"calleeId\": \"{{targetUserId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403 CHAT_NOT_ALLOWED', () => {",
+                  "  pm.response.to.have.status(403);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('CHAT_NOT_ALLOWED');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Lỗi: đang bận (409 USER_BUSY)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/calls",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "calls"
+              ]
+            },
+            "description": "Gửi khi mình hoặc người kia đang có cuộc gọi chưa kết thúc (vd bấm Gọi video 2 lần liên tiếp).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"calleeId\": \"{{targetUserId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 USER_BUSY', () => {",
+                  "  pm.response.to.have.status(409);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('USER_BUSY');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Lỗi: không có cuộc gọi (404 CALL_NOT_FOUND)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/calls/00000000-0000-0000-0000-000000000000/accept",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "calls",
+                "00000000-0000-0000-0000-000000000000",
+                "accept"
+              ]
+            },
+            "description": "Cuộc gọi không tồn tại, hoặc mình không thuộc cuộc gọi đó."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404 CALL_NOT_FOUND', () => {",
+                  "  pm.response.to.have.status(404);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('CALL_NOT_FOUND');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Lỗi: người gọi tự bấm nghe (403 FORBIDDEN)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/calls/{{callId}}/accept",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "calls",
+                "{{callId}}",
+                "accept"
+              ]
+            },
+            "description": "Đăng nhập bằng NGƯỜI GỌI, ngay sau Gọi video."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403 FORBIDDEN', () => {",
+                  "  pm.response.to.have.status(403);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('FORBIDDEN');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Lỗi: nghe sau khi đã hủy (409 CALL_STATE_INVALID)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/calls/{{callId}}/accept",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "calls",
+                "{{callId}}",
+                "accept"
+              ]
+            },
+            "description": "Người nhận bấm nghe sau khi người gọi đã Hủy (hoặc sau Từ chối / nhỡ). details.status = trạng thái hiện tại."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 CALL_STATE_INVALID', () => {",
+                  "  pm.response.to.have.status(409);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('CALL_STATE_INVALID');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Lỗi: cúp khi chưa nghe (409 CALL_STATE_INVALID)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/calls/{{callId}}/end",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "calls",
+                "{{callId}}",
+                "end"
+              ]
+            },
+            "description": "Cúp máy khi cuộc gọi còn đang đổ chuông hoặc đã kết thúc."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 CALL_STATE_INVALID', () => {",
+                  "  pm.response.to.have.status(409);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('CALL_STATE_INVALID');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Lỗi: server chưa cấu hình (503 CALL_NOT_CONFIGURED)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/calls",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "calls"
+              ]
+            },
+            "description": "Chỉ xảy ra khi server thiếu ZEGO_APP_ID / ZEGO_SERVER_SECRET (vd chạy local không có .env đủ).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"calleeId\": \"{{targetUserId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('503 CALL_NOT_CONFIGURED', () => {",
+                  "  pm.response.to.have.status(503);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('CALL_NOT_CONFIGURED');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
     },
     {
       "name": "Admin",
