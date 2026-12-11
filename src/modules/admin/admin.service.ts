@@ -3,6 +3,7 @@
 import { HttpError } from "../../lib/http-error.js";
 import { prisma } from "../../lib/prisma.js";
 import { disconnectUser } from "../../realtime/socket.js";
+import { endCallsOfUser } from "../calls/calls.service.js";
 import { removePost } from "../posts/posts.service.js";
 import { ageFromDate } from "../profile/profile.schemas.js";
 import type { AdminUserMini } from "./admin.schemas.js";
@@ -183,7 +184,7 @@ export async function getUserDetail(userId: string) {
 
 /**
  * Khóa tài khoản. Trong 1 transaction: ghi lockedAt / lockedReason, thu hồi mọi refresh token, xóa FCM token
- * (máy của họ không nhận push nữa). Sau đó ngắt mọi socket đang mở. Từ đây mọi request của họ nhận 403 ACCOUNT_LOCKED
+ * (máy của họ không nhận push nữa). Sau đó kết thúc cuộc gọi đang có (nếu có) và ngắt mọi socket đang mở. Từ đây mọi request của họ nhận 403 ACCOUNT_LOCKED
  * (xem authenticate, login, refresh) và họ biến khỏi Khám phá, tìm kiếm, bảng tin của người khác (xem lib/relationship.ts).
  */
 export async function lockUser(adminId: string, userId: string, reason: string | undefined) {
@@ -201,6 +202,7 @@ export async function lockUser(adminId: string, userId: string, reason: string |
     prisma.refreshToken.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: now } }),
     prisma.deviceToken.deleteMany({ where: { userId } }),
   ]);
+  endCallsOfUser(userId, "LOCKED");
   disconnectUser(userId);
   return getUserDetail(userId);
 }

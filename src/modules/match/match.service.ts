@@ -1,6 +1,7 @@
 import { HttpError } from "../../lib/http-error.js";
 import { prisma } from "../../lib/prisma.js";
 import { orderPair, otherOf } from "../../lib/relationship.js";
+import { endCallBetween } from "../calls/calls.service.js";
 import { loadCards } from "../users/user-card.js";
 
 /** Danh sách match còn hiệu lực, mới nhất trước. Kèm conversationId nếu hai người đã có hội thoại. */
@@ -62,6 +63,7 @@ export async function block(userId: string, targetId: string) {
     }),
     prisma.friendship.deleteMany({ where: pair }),
   ]);
+  endCallBetween(userId, targetId, "BLOCKED");
 }
 
 export async function unblock(userId: string, targetId: string) {

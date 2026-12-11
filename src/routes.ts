@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { adminRouter } from "./modules/admin/admin.routes.js";
 import { authRouter } from "./modules/auth/auth.routes.js";
+import { callsRouter } from "./modules/calls/calls.routes.js";
 import { catalogRouter } from "./modules/catalog/catalog.routes.js";
 import { chatRouter, conversationsRouter } from "./modules/chat/chat.routes.js";
 import { discoverRouter } from "./modules/discover/discover.routes.js";
@@ -25,6 +26,7 @@ apiRouter.use("/blocks", blockRouter);
 apiRouter.use("/users", usersRouter);
 apiRouter.use("/conversations", conversationsRouter);
 apiRouter.use("/chat", chatRouter);
+apiRouter.use("/calls", callsRouter);
 apiRouter.use("/notifications", notificationsRouter);
 apiRouter.use("/friends", friendsRouter);
 apiRouter.use("/posts", postsRouter);
