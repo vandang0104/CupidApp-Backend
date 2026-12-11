@@ -1,6 +1,6 @@
 import { HttpError } from "../../lib/http-error.js";
 import { prisma } from "../../lib/prisma.js";
-import { orderPair, otherOf } from "../../lib/relationship.js";
+import { lockPair, orderPair, otherOf } from "../../lib/relationship.js";
 import { endCallBetween } from "../calls/calls.service.js";
 import { loadCards } from "../users/user-card.js";
 
@@ -37,13 +37,37 @@ export async function listMatches(userId: string, limit: number, offset: number)
   };
 }
 
-/** Hủy match. Không xóa dòng: giữ lại để biết ai hủy, và hai người không vuốt lại nhau được nữa. */
+const MATCH_NOT_FOUND = () => new HttpError(404, "MATCH_NOT_FOUND", "Không tìm thấy match");
+
+/**
+ * Hủy match (quyết định 11/12/2026: hủy xong được gặp lại). Không xóa dòng match: đánh dấu unmatchedAt / ai hủy,
+ * và dòng này được hồi sinh nếu hai người thích nhau lại (swipe.service). Trong CÙNG transaction xóa 2 lượt vuốt
+ * giữa hai người, nên họ lại hiện ở Khám phá của nhau như chưa từng vuốt. Hội thoại, tin nhắn giữ nguyên.
+ * Chặn (block) và admin hủy match KHÔNG đi qua đây: lượt vuốt còn, hai người không gặp lại.
+ */
 export async function unmatch(userId: string, matchId: string) {
-  const { count } = await prisma.match.updateMany({
-    where: { id: matchId, unmatchedAt: null, OR: [{ userAId: userId }, { userBId: userId }] },
-    data: { unmatchedAt: new Date(), unmatchedById: userId },
+  await prisma.$transaction(async (tx) => {
+    const match = await tx.match.findFirst({
+      where: { id: matchId, unmatchedAt: null, OR: [{ userAId: userId }, { userBId: userId }] },
+      select: { userAId: true, userBId: true },
+    });
+    if (!match) throw MATCH_NOT_FOUND();
+    await lockPair(tx, match.userAId, match.userBId);
+    // Kiểm tra lại sau khi có khóa: người kia có thể vừa hủy cùng lúc.
+    const { count } = await tx.match.updateMany({
+      where: { id: matchId, unmatchedAt: null },
+      data: { unmatchedAt: new Date(), unmatchedById: userId },
+    });
+    if (count === 0) throw MATCH_NOT_FOUND();
+    await tx.swipe.deleteMany({
+      where: {
+        OR: [
+          { swiperId: match.userAId, targetId: match.userBId },
+          { swiperId: match.userBId, targetId: match.userAId },
+        ],
+      },
+    });
   });
-  if (count === 0) throw new HttpError(404, "MATCH_NOT_FOUND", "Không tìm thấy match");
 }
 
 // ── Chặn ──

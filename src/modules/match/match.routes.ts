@@ -55,7 +55,10 @@ registry.registerPath({
   tags: matchTags,
   security,
   summary: "Hủy match (unmatch)",
-  description: "Hai người không còn thấy nhau trong danh sách match và không vuốt lại nhau được nữa.",
+  description:
+    "Hai người biến khỏi danh sách match của nhau. Lượt vuốt giữa hai người bị xóa (cũng mất khỏi /swipes/history), " +
+    "nên họ **lại hiện ở Khám phá của nhau** (nếu qua bộ lọc) như chưa từng vuốt; thích nhau lại thì match lại " +
+    "(cùng matchId cũ, cùng hội thoại cũ). Hội thoại và tin nhắn giữ nguyên. Khác với chặn: chặn thì không gặp lại.",
   request: { params: MatchIdParams },
   responses: { 204: noContent, ...errors({ ...authErrors, 404: "MATCH_NOT_FOUND" }) },
 });

@@ -2,7 +2,7 @@ import { Prisma, type SwipeAction } from "../../generated/prisma/client.js";
 import { HttpError } from "../../lib/http-error.js";
 import { prisma } from "../../lib/prisma.js";
 import { sendPush } from "../../lib/push.js";
-import { isBlockedEither, orderPair } from "../../lib/relationship.js";
+import { isBlockedEither, lockPair, orderPair } from "../../lib/relationship.js";
 import { requireCompletedProfile } from "../profile/profile.service.js";
 import { loadCards } from "../users/user-card.js";
 
@@ -25,7 +25,7 @@ export async function swipe(userId: string, targetId: string, action: SwipeActio
   const result = await prisma.$transaction(async (tx) => {
     // Khóa theo cặp: nếu 2 người bấm Thích cùng lúc, lần sau chờ lần trước xong mới kiểm tra,
     // nên không có chuyện cả hai đều không thấy lượt thích của nhau và mất match.
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${pair.userAId + ":" + pair.userBId}::text))`;
+    await lockPair(tx, userId, targetId);
     try {
       await tx.swipe.create({ data: { swiperId: userId, targetId, action } });
     } catch (err) {
@@ -44,7 +44,15 @@ export async function swipe(userId: string, targetId: string, action: SwipeActio
     if (!theirs) return { match: null, notifyLike: true };
     if (theirs.action === "PASS") return { match: null, notifyLike: false };
 
-    const created = await tx.match.create({ data: pair });
+    // Cặp này từng match rồi hủy (hủy match xóa lượt vuốt nên hai người vuốt lại được): hồi sinh dòng cũ,
+    // vì matches có UNIQUE (user_a_id, user_b_id). Giữ matchId cũ; hội thoại gắn theo cặp nên vẫn là hội thoại cũ.
+    const old = await tx.match.findUnique({ where: { userAId_userBId: pair }, select: { id: true } });
+    const created = old
+      ? await tx.match.update({
+          where: { id: old.id },
+          data: { unmatchedAt: null, unmatchedById: null, createdAt: new Date() },
+        })
+      : await tx.match.create({ data: pair });
     await tx.notification.createMany({
       data: [
         { userId, actorId: targetId, type: "NEW_MATCH", data: { matchId: created.id } },

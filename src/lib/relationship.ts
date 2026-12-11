@@ -17,6 +17,15 @@ export const otherOf = (pair: { userAId: string; userBId: string }, me: string) 
  */
 export const orderPair = (a: string, b: string) => (a < b ? { userAId: a, userBId: b } : { userAId: b, userBId: a });
 
+/**
+ * Khóa theo cặp trong transaction (pg_advisory_xact_lock, tự nhả khi transaction xong). Vuốt và hủy match của cùng
+ * một cặp chạy lần lượt: hai người bấm Thích cùng lúc không mất match, hủy match không chen giữa lúc đang tạo match.
+ */
+export async function lockPair(tx: Pick<typeof prisma, "$executeRaw">, a: string, b: string) {
+  const pair = orderPair(a, b);
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${pair.userAId + ":" + pair.userBId}::text))`;
+}
+
 /** Có ai chặn ai không (xét cả 2 chiều), hoặc một trong hai đã bị admin khóa. */
 export async function isBlockedEither(a: string, b: string, db: Db = prisma) {
   const [block, locked] = await Promise.all([
