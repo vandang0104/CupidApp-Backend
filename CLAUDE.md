@@ -15,7 +15,7 @@ File này là bối cảnh cho mọi session Claude mở trong thư mục này. 
 - **Hạn nộp:** trước 21h ngày 14/12/2026 (thầy báo 01/12). Ngày bảo vệ hiểu là 15/12, người dùng chưa xác nhận.
 - **Cách chấm:** backend 40% (gồm deploy, phải có IP thật/VPS), frontend 10%, Android 40–50% (có dùng Figma).
 - **Web admin** (bắt buộc, thầy chốt 01/12): React + Vite ở thư mục `admin/`, chạy tại `https://cupid-nhom5.eastasia.cloudapp.azure.com/admin` (xem mục Web admin).
-- **Repo Android:** `C:\Users\makid\AndroidStudioProjects\CupidApp` (Java + XML Views + ViewBinding, minSdk 24, package `com.example.cupid`).
+- **Repo Android:** `C:\Users\makid\AndroidStudioProjects\CupidApp` (Java + XML Views + ViewBinding, minSdk 26 (nâng từ 24 ngày 11/12 cho SDK ZEGOCLOUD), package `com.example.cupid`).
 - **File kế hoạch:** `C:\Users\makid\Desktop\CupidApp_KeHoach_DoAn.xlsx` (5 sheet: Tổng quan, Stack, Ưu tiên, Timeline, Task).
 
 ## Stack backend
@@ -65,7 +65,7 @@ Phía Android gọi API bằng Retrofit + OkHttp và `socket.io-client-java`. Em
 - Không đưa file `.pem`, `.env` hay bất kỳ secret nào vào git.
 - **Backup DB** (13/11): `~/cupid/scripts/backup-db.sh` chạy cron 12:30 hằng ngày (giờ VM thường bật), giữ 7 bản ở `~/backups`; đã thử khôi phục vào DB tạm thành công. Log container giới hạn 3 × 10 MB.
 - **Sau mỗi lần deploy:** `BASE_URL=https://cupid-nhom5.eastasia.cloudapp.azure.com npx tsx tests/smoke-remote.ts` từ máy dev (16 bước nếu đặt thêm `ADMIN_EMAIL`/`ADMIN_PASSWORD`; tạo 3 tài khoản tạm `smoke-*@test.cupid.dev` rồi xóa bằng psql, so số user trước/sau).
-- **Deploy 11/12 (video call, code không đổi thư viện, không migration):** 819 giây.
+- **Deploy 11/12 (video call, code không đổi thư viện, không migration):** 819 giây. Các đợt sau cùng ngày (chỉ sửa code, VPS tải ~9–12): push cuộc gọi data-only 624 giây, "Ai đã thích bạn" 1.033 giây, tìm kiếm `@` 1.068 giây.
 - **Deploy 02/12 đo được:** đợt backend admin (code + migration) 1.239 giây vì VPS tải ~12; đợt web admin lần đầu (cài thư viện `admin/` + build) 712 giây. Lúc build, API cũ trả lời rất chậm (login có lúc > 30 giây vì bcrypt, request có thể timeout): báo nhóm trước khi deploy.
 
 ## Quyết định đã chốt
@@ -84,6 +84,10 @@ Phía Android gọi API bằng Retrofit + OkHttp và `socket.io-client-java`. Em
 - **Khóa tài khoản: 403 `ACCOUNT_LOCKED`** (message "Tài khoản đã bị khóa", `details.reason` nếu có). Hợp đồng đã giao Android, **không đổi**. Trả ở `authenticate()` (REST + socket `connect_error`), `/auth/login` (sau khi mật khẩu đúng), `/auth/refresh` (trước khi xét token). Khóa thì thu hồi refresh token, xóa FCM token, ngắt socket. Người bị khóa "như bị chặn với tất cả": xét ở `isBlockedEither`, `chatPartnerIds`, `loadCards` (trừ khi `includeLocked`) và 2 câu SQL tay (Khám phá, tìm kiếm). Không khóa được admin (400 `CANNOT_LOCK_ADMIN`).
 - **Thầy trả lời (01/12/2026):** chức năng app hiện có **đã đủ**, không thêm ghi âm, gửi file. **Bắt buộc có web admin** (có chức năng thật, chạy được khi thầy làm theo video). App Android dọn các nút bấm không chạy. Chấm dựa trên buổi thuyết trình và video; video backend phải chạy mọi API ở cả case thành công lẫn lỗi.
 - **Video call (chốt 11/12/2026, thay ý "không thêm video call" ngày 01/12):** người dùng quyết định làm thêm cho đúng đặc tả. Hình/tiếng bằng **ZEGOCLOUD UIKit Prebuilt Call** (Android 3.9.11, vào phòng bằng token qua `newInstanceWithToken`); báo cuộc gọi bằng REST + Socket.IO của backend, **không** dùng ZIM / Call Invitation. Backend sinh **Token04** (`src/lib/zego-token.ts`, AES-GCM, chỉ `node:crypto`) từ `ZEGO_SERVER_SECRET`; **chỉ dùng token, không trả AppSign**. Phòng ZEGO `call_<callId>`, userID ZEGO = id người dùng. Luật được gọi = luật chat. Trạng thái cuộc gọi giữ trong bộ nhớ (1 tiến trình, không migration, không lịch sử).
+- **Push cuộc gọi là data-only (chốt 11/12/2026):** `INCOMING_CALL`, `MISSED_CALL`, `CALL_CANCELLED` gửi bằng tùy chọn `dataOnly` của `sendPush()` (title/body nằm trong `data`, kèm `expiresAt`), để app bị tắt vẫn được đánh thức, tự hiện màn cuộc gọi (full-screen intent) và tự ngừng chuông sau 30 giây / khi bên gọi hủy. Push khác vẫn là notification thường.
+- **"Ai đã thích bạn" (chốt 11/12/2026):** `GET /likes/received` trả `{ items: [{ likedAt, user }], hasMore, total }` = người đã LIKE mình mà mình chưa vuốt lại. Thích lại / Bỏ qua dùng lại `POST /swipes`. Push `NEW_LIKE` khi có người thích mình (không gửi nếu mình đã PASS người đó).
+- **Tìm kiếm `@` (chốt 11/12/2026):** `GET /users/search` bỏ dấu `@` ở đầu từ khóa (`@cupid_83920417` = `cupid_83920417`); chỉ có `@` thì 400 "Nhập từ khóa". App hiện `@tên tài khoản` và UID kèm nút sao chép ở hồ sơ của tôi, ô tìm ghi "Tên hoặc @tên tài khoản".
+- **Hủy match xong được gặp lại (chốt 11/12/2026, người dùng bỏ luật "hủy thì không gặp lại"):** `DELETE /matches/:id` trong 1 transaction có `lockPair` đặt `unmatchedAt`/`unmatchedById` **và xóa 2 lượt vuốt** của cặp, nên hai người lại hiện ở Khám phá của nhau, mất khỏi lịch sử vuốt. Thích nhau lại thì **hồi sinh dòng match cũ** (giữ `matchId`, `createdAt` = lúc match lại; hội thoại gắn theo cặp nên vẫn là hội thoại cũ, tin cũ còn). **Chặn** và **admin hủy match** vẫn giữ lượt vuốt: không gặp lại. Cặp hủy trước bản deploy `933d81c` vẫn còn lượt vuốt (chưa dọn).
 
 ## Phạm vi chức năng
 
@@ -93,9 +97,9 @@ Phía Android gọi API bằng Retrofit + OkHttp và `socket.io-client-java`. Em
 | P0 | Profile | Sửa thông tin, thêm/xóa ảnh, bộ lọc tuổi / giới tính / khoảng cách tối đa, cập nhật vị trí |
 | P0 | Swipe & Matching | Gợi ý đối tượng (lọc + khoảng cách + loại người đã swipe), like / bỏ qua, match khi 2 người cùng like, lịch sử swipe, điểm tương hợp, ranking |
 | P0 | Chat | Realtime, text / ảnh / emoji, seen, typing, sắp xếp theo tin mới nhất |
-| P0 | Danh sách match | Xem danh sách, unmatch, block |
+| P0 | Danh sách match | Xem danh sách, unmatch (xong được gặp lại ở Khám phá), block, "Ai đã thích bạn" |
 | P0 | Notifications | Push khi có match mới, tin nhắn mới |
-| P1 | Tìm kiếm | Theo UID hoặc tên tài khoản |
+| P1 | Tìm kiếm | Theo UID hoặc tên tài khoản (gõ được `@tên_tài_khoản`) |
 | P1 | Kết bạn | Gửi / nhận lời mời, xóa bạn |
 | P1 | Bài viết | Đăng bài, bình luận, thả cảm xúc |
 | P1 | Video call | Gọi video / thoại (ZEGOCLOUD), đổ chuông, nghe, từ chối, hủy, cúp, nhỡ (thêm 11/12/2026) |
@@ -155,7 +159,12 @@ Figma: `https://www.figma.com/design/BrpoUnpgqs9M3rz2KIgawR` (đọc bằng Figm
 - Kế hoạch gốc: `C:\Users\makid\Desktop\CupidApp_KeHoach_ConLai.xlsx` (sheet Task đã cập nhật trạng thái 13/11).
 - [x] **Web admin (02/12):** API `src/modules/admin/` (`/admin/me`, `/admin/stats`, `/admin/users` + `lock`/`unlock`, `/admin/posts` + bình luận + xóa, `/admin/comments/:id`, `/admin/matches` + hủy), migration `user_lock`, script `src/scripts/create-admin.ts`, web `admin/` (React + Vite + wouter, biểu đồ SVG tự vẽ), Express phục vụ `admin/dist` tại `/admin` (SPA fallback), Dockerfile có stage `admin-deps`/`admin-build` cache riêng theo `admin/package-lock.json`. Test: `tests/admin.test.ts` (9 test), tổng 60 test e2e đạt; smoke VPS 16/16; Playwright 11 bước (đăng nhập, 5 màn, khóa / mở khóa) đạt cả máy dev lẫn VPS, chạy trong scratchpad (không có trong repo). Android đã thử thật trên máy ảo: khóa → về Login có dialog lý do, mở khóa → đăng nhập lại, khóa không lý do khi app tắt, 0 lần refresh lặp.
 - [x] **Tài khoản admin trên VPS:** `admin@cupid.dev`, mật khẩu ngẫu nhiên lưu ở `C:\Users\makid\Desktop\CupidApp_Others\admin\tai-khoan-admin.txt` (không lên git). Tạo / đặt lại: `docker compose exec -T api node dist/scripts/create-admin.js <email> --password-stdin < file`.
-- [x] **Video call (11/12, deploy VPS, `main` = `8921ae7`):** module `src/modules/calls/` (6 API `/calls`: tạo, `accept`, `reject`, `cancel`, `end`, `current`), socket `call:incoming/accepted/rejected/cancelled/ended/missed`, push `INCOMING_CALL` (kênh `cupid_call`, TTL 30 giây) và `MISSED_CALL`; đổ chuông 30 giây thành nhỡ (`CALL_RING_TIMEOUT_MS`), mất socket 15 giây thì kết thúc (`CALL_RECONNECT_GRACE_MS`, móc `onPresenceChange` trong `socket.ts`); chặn / admin khóa thì kết thúc ngay. Thiếu cấu hình → 503 `CALL_NOT_CONFIGURED`. Test: `tests/calls.test.ts`, `calls-not-configured.test.ts`, `zego-token.test.ts`, tổng e2e 78/78; smoke remote có bước cuộc gọi (503 thì SKIP), Postman thư mục "Cuộc gọi" (17 request). Bàn giao: `docs/android-video-call.md`. Sau deploy đã kiểm `/health`, Swagger 6 route, 401 khi không token; **chưa chạy smoke trên VPS** (`OTP_DEBUG=false`), chờ phía Android gọi thật 2 máy.
+- [x] **Video call (11/12, deploy VPS, `main` = `8921ae7`):** module `src/modules/calls/` (6 API `/calls`: tạo, `accept`, `reject`, `cancel`, `end`, `current`), socket `call:incoming/accepted/rejected/cancelled/ended/missed`, push `INCOMING_CALL` (kênh `cupid_call`, TTL 30 giây) và `MISSED_CALL`; đổ chuông 30 giây thành nhỡ (`CALL_RING_TIMEOUT_MS`), mất socket 15 giây thì kết thúc (`CALL_RECONNECT_GRACE_MS`, móc `onPresenceChange` trong `socket.ts`); chặn / admin khóa thì kết thúc ngay. Thiếu cấu hình → 503 `CALL_NOT_CONFIGURED`. Test: `tests/calls.test.ts`, `calls-not-configured.test.ts`, `zego-token.test.ts`, tổng e2e 78/78; smoke remote có bước cuộc gọi (503 thì SKIP), Postman thư mục "Cuộc gọi" (17 request). Bàn giao: `docs/android-video-call.md`. Sau deploy đã kiểm `/health`, Swagger 6 route, 401 khi không token; **chưa chạy smoke trên VPS** (`OTP_DEBUG=false`). Android đã gọi thật J6 ↔ máy ảo qua VPS: mọi luồng đạt (máy ảo chỉ có hình 1 chiều do giới hạn camera giả lập).
+- [x] **Push cuộc gọi data-only (11/12, deploy VPS `a88bdd2`):** thêm `CALL_CANCELLED`; Android full-screen intent, chuông `FLAG_INSISTENT` + `setTimeoutAfter`, wake lock. Thử trên J6 lúc app tắt: hiện màn khóa, 30 giây tự tắt, bên gọi hủy thì tắt, app đang mở vẫn đúng.
+- [x] **"Ai đã thích bạn" (11/12, deploy VPS `b447959`):** `src/modules/likes/`, push `NEW_LIKE`; Android có mục Đã thích bạn ở tab Ghép đôi (merge `a7d2c7a`).
+- [x] **Tìm kiếm `@` + UID ở hồ sơ (11/12, backend `79af958`, Android merge `5887fc6`):** thử J6 tìm được bằng `@demo_uit_19` và UID đầy đủ.
+- [x] **Hủy match gặp lại (11/12, backend `933d81c`):** `lockPair` trong `relationship.ts`, `unmatch()` + `swipe()` (hồi sinh match); test e2e tổng 87/87. Cập nhật `docs/android-swipe-match.md`, ERD, giáo trình 03 + 06, Postman. Hợp đồng API không đổi.
+- Thư mục nộp bài: `D:\Nhom05-ThaiHuyTan\` (`2_Source_code\Back-end` / `Front-end` dựng bằng `git archive main`, `4_Others` = bản sao `C:\Users\makid\Desktop\CupidApp_Others` trừ `github-links.txt` và `admin/tai-khoan-admin.txt` người dùng tự sửa). Cập nhật lại sau mỗi lần đổi code.
 
 ## Quy ước code
 
@@ -169,6 +178,6 @@ Figma: `https://www.figma.com/design/BrpoUnpgqs9M3rz2KIgawR` (đọc bằng Figm
 - Schema Zod import `z` từ `src/lib/zod.ts` (đã bật `.openapi()` và thông báo tiếng Việt), không import thẳng từ `"zod"`.
 - Route cần đăng nhập dùng middleware `requireAuth`; lấy id người dùng bằng `currentUserId(res)`.
 - Token: access = JWT 15 phút (`jose`); refresh = chuỗi ngẫu nhiên, DB lưu sha256, xoay vòng mỗi lần `/auth/refresh`. Mật khẩu hash bằng `bcryptjs`.
-- Luật cặp đôi dùng chung ở `src/lib/relationship.ts` (`orderPair`, `isBlockedEither`, `canChat`, `chatPartnerIds`); thẻ người `loadCards` ở `src/modules/users/user-card.ts`. Phát socket qua `emitToUser()` của `src/realtime/socket.ts`; push qua `sendPush()` / `notify()` (không await, không ném lỗi).
+- Luật cặp đôi dùng chung ở `src/lib/relationship.ts` (`orderPair`, `lockPair`, `isBlockedEither`, `canChat`, `chatPartnerIds`); thẻ người `loadCards` ở `src/modules/users/user-card.ts`. Phát socket qua `emitToUser()` của `src/realtime/socket.ts`; push qua `sendPush()` / `notify()` (không await, không ném lỗi).
 - Danh sách: `{ items, hasMore }` với `limit`/`offset` (lấy `limit + 1`); tin nhắn và feed dùng con trỏ `before` + `nextCursor` (so `createdAt` rồi `id`).
 - Commit: message tiếng Việt, mỗi commit một việc và tự `tsc` được; `git add` từng file; không ghi công Claude. Kiểm tra `tsc` của từng commit bằng worktree tạm nếu tách commit sau khi code.
