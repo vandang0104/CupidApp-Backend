@@ -28,6 +28,10 @@ export type PushPayload = {
   body: string;
   /** Mọi giá trị phải là chuỗi (FCM bắt buộc). Luôn có `type`, kèm matchId / conversationId / ... */
   data: Record<string, string> & { type: string };
+  /** Kênh thông báo Android (mặc định cupid_default; cuộc gọi đến dùng cupid_call). */
+  channelId?: string;
+  /** FCM bỏ push nếu chưa tới máy sau ngần này ms (vd cuộc gọi đến đã hết đổ chuông). Mặc định không giới hạn. */
+  ttlMs?: number;
 };
 
 // FCM báo token này không còn dùng được (app gỡ, token đổi, token rác): xóa khỏi DB để lần sau không gửi nữa.
@@ -58,7 +62,11 @@ export async function sendPush(userIds: string[], payload: PushPayload): Promise
         tokens,
         notification: { title: payload.title, body: payload.body },
         data: payload.data,
-        android: { priority: "high", notification: { channelId: "cupid_default", sound: "default" } },
+        android: {
+          priority: "high",
+          ...(payload.ttlMs !== undefined && { ttl: payload.ttlMs }),
+          notification: { channelId: payload.channelId ?? "cupid_default", sound: "default" },
+        },
       },
       env.PUSH_DRY_RUN,
     );
