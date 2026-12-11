@@ -11,6 +11,7 @@ Mọi API cần header `Authorization: Bearer <accessToken>`, gốc `/api/v1`.
 | Ô tìm kiếm (gõ UID hoặc tên) | `GET /users/search?q=<từ khóa>&limit=20&offset=0` | `{ items, hasMore }` |
 
 - `q` là UUID → tìm đúng người đó. Không thì tìm **tên tài khoản** (`username`) hoặc **tên hiển thị** CHỨA `q`, không phân biệt hoa thường và **dấu**: gõ `thao` tìm được "Thảo Linh".
+- Gõ được dạng **`@tên_tài_khoản`** (thêm 11/12/2026): server bỏ mọi dấu `@` ở đầu `q` trước khi tìm, nên `@cupid_83920417` = `cupid_83920417`; người có username khớp đúng đứng đầu kết quả. App không cần tự bỏ `@`. `q` chỉ có `@` (hoặc `@` và khoảng trắng) → 400 `VALIDATION_ERROR` "Nhập từ khóa".
 - Không trả chính mình và người có chặn (cả hai chiều).
 - Mỗi kết quả là `UserCard` + `username` + `friendStatus` + `friendshipId`. Nút hiển thị theo `friendStatus`:
 
@@ -23,7 +24,7 @@ Mọi API cần header `Authorization: Bearer <accessToken>`, gốc `/api/v1`.
 
 `GET /users/{userId}` (hồ sơ người khác) cũng có thêm `friendStatus` và `friendshipId`, dùng cùng bảng nút trên.
 
-Nên debounce ô tìm kiếm ~300 ms, và chỉ gọi khi `q` có ít nhất 1 ký tự (rỗng trả 400).
+Nên debounce ô tìm kiếm ~300 ms, và chỉ gọi khi `q` có ít nhất 1 ký tự ngoài `@` (rỗng hoặc chỉ có `@` trả 400).
 
 ## Kết bạn
 
