@@ -1137,40 +1137,6 @@
           }
         },
         {
-          "name": "Lịch sử vuốt",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/api/v1/swipes/history?action=LIKE&limit=20&offset=0",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "v1",
-                "swipes",
-                "history"
-              ],
-              "query": [
-                {
-                  "key": "action",
-                  "value": "LIKE"
-                },
-                {
-                  "key": "limit",
-                  "value": "20"
-                },
-                {
-                  "key": "offset",
-                  "value": "0"
-                }
-              ]
-            },
-            "description": "Bỏ action để lấy cả LIKE và PASS."
-          }
-        },
-        {
           "name": "Ai đã thích bạn",
           "event": [
             {

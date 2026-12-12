@@ -14,7 +14,7 @@ matches: (user_a_id < user_b_id) UNIQUE, created_at, unmatched_at, unmatched_by_
 blocks:  (blocker_id, blocked_id) PK
 ```
 
-Một lượt vuốt là một dòng `swipes`. Match **không phải** bảng riêng tách khỏi swipes mà là kết quả: khi A LIKE B và đã có dòng B LIKE A → tạo dòng `matches`. Lịch sử vuốt (`GET /swipes/history`) chỉ là `SELECT … FROM swipes WHERE swiper_id = tôi`.
+Một lượt vuốt là một dòng `swipes`. Match **không phải** bảng riêng tách khỏi swipes mà là kết quả: khi A LIKE B và đã có dòng B LIKE A → tạo dòng `matches`.
 
 ## 2. `POST /swipes` từng bước
 

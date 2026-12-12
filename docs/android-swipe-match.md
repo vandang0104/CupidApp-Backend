@@ -16,7 +16,6 @@ Mọi API dưới đây cần header `Authorization: Bearer <accessToken>`, gố
 | Bỏ chặn (Cài đặt) | `DELETE /blocks/{userId}` | 204 |
 | Danh sách đã chặn | `GET /blocks` | `{ items }` |
 | Bấm vào ảnh / tên một người | `GET /users/{userId}` | Hồ sơ người đó |
-| Lịch sử vuốt (nếu có màn) | `GET /swipes/history?action=LIKE&limit=20&offset=0` | `{ items, hasMore }`, bỏ `action` để lấy cả hai |
 | Màn "Ai đã thích bạn" (thêm 11/12) | `GET /likes/received?limit=20&offset=0` | `{ items, hasMore, total }`, xem mục bên dưới |
 
 ## Trả về khi vuốt
@@ -44,7 +43,7 @@ Khi `matched` là `true` thì hiện dialog "It's a match!" bằng `match.user` 
 
 ## Thẻ người (`UserCard`)
 
-`match.user`, mỗi dòng của `/matches`, `/blocks`, `/swipes/history` đều dùng cùng một kiểu, giống thẻ ở `/discover` nhưng **không có** `distanceKm` và `compatibility`:
+`match.user`, mỗi dòng của `/matches`, `/blocks` đều dùng cùng một kiểu, giống thẻ ở `/discover` nhưng **không có** `distanceKm` và `compatibility`:
 
 `id, displayName, age, gender, bio, heightCm, city, photos[], interests[]` (mỗi sở thích có `isCommon`).
 
@@ -122,7 +121,7 @@ Giống `UserCard` và thêm:
 ## Hành vi cần biết
 
 - **Đã vuốt thì không hiện lại** ở Khám phá, kể cả bấm X. Không có nút hoàn tác.
-- **Hủy match (sửa 11/12/2026):** hai người biến khỏi danh sách match của nhau, và **được gặp lại**: server xóa lượt vuốt giữa hai người (cả 2 chiều), nên họ lại hiện ở Khám phá của nhau (nếu qua bộ lọc) như chưa từng vuốt. Hai lượt vuốt đó cũng mất khỏi `/swipes/history`; `mySwipe` ở hồ sơ người kia về `null`. Thích nhau lại thì `matched: true` như thường, **cùng `match.id` cũ** và cùng hội thoại cũ (`conversationId` không đổi, tin nhắn cũ còn). Hội thoại vẫn đọc được sau khi hủy, nhưng gửi tin 403 tới khi match lại hoặc là bạn bè.
+- **Hủy match (sửa 11/12/2026):** hai người biến khỏi danh sách match của nhau, và **được gặp lại**: server xóa lượt vuốt giữa hai người (cả 2 chiều), nên họ lại hiện ở Khám phá của nhau (nếu qua bộ lọc) như chưa từng vuốt. `mySwipe` ở hồ sơ người kia về `null`. Thích nhau lại thì `matched: true` như thường, **cùng `match.id` cũ** và cùng hội thoại cũ (`conversationId` không đổi, tin nhắn cũ còn). Hội thoại vẫn đọc được sau khi hủy, nhưng gửi tin 403 tới khi match lại hoặc là bạn bè.
 - **Chặn (sửa 11/12/2026):** tự hủy match, xóa bạn bè (kể cả lời mời đang chờ) và **xóa lượt vuốt giữa hai người** (cả 2 chiều). Trong lúc chặn, hai bên không thấy nhau ở Khám phá, xem hồ sơ trả 404, không vuốt được nhau. **Bỏ chặn xong hai người là người lạ hoàn toàn:** lại hiện ở Khám phá của nhau (nếu qua bộ lọc), hồ sơ có `mySwipe: null`, `matchId: null`, `friendStatus: "NONE"`, nên nút Thích / "Ghép đôi" bấm lại được. Match và bạn bè **không** tự quay lại; thích nhau lại thì match lại như sau khi hủy match (cùng `match.id` cũ, cùng hội thoại cũ).
 - **Admin hủy match** (web admin) thì khác: lượt vuốt vẫn còn, hai người không gặp lại ở Khám phá (vuốt lại → 409 `ALREADY_SWIPED`).
 - **Thích cùng lúc:** hai người bấm Thích cùng lúc vẫn ra đúng 1 match. Chỉ người bấm sau nhận `matched: true`, người kia thấy ở danh sách match.

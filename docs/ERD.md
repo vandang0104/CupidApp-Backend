@@ -203,7 +203,7 @@ erDiagram
 | | `preferences`, `preference_interests` | P0 | Bộ lọc Khám phá: tuổi, chiều cao, giới tính muốn gặp, khoảng cách, sở thích (≤ 5) |
 | | `user_photos` | P0 | Ảnh trên Cloudinary (≤ 6), `position = 0` là ảnh chính |
 | | `interests`, `user_interests` | P0 | Danh sách sở thích cố định (nạp bằng migration); người dùng chỉ tìm và chọn ≤ 5, không tạo mới |
-| Swipe & Match | `swipes` | P0 | Mỗi lần like / bỏ qua / super like. Cũng là lịch sử swipe |
+| Swipe & Match | `swipes` | P0 | Mỗi lần like / bỏ qua (super like là P2, đã bỏ) |
 | | `matches` | P0 | Cặp đã match. Unmatch thì set `unmatched_at` |
 | | `blocks` | P0 | Ai block ai |
 | Kết bạn | `friendships` | P1 | Lời mời (`PENDING`) và bạn bè (`ACCEPTED`) |

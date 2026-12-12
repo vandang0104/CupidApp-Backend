@@ -41,7 +41,7 @@ Quy ước chung của mọi API:
 | Auth | đăng ký 3 bước (email → OTP → họ tên + mật khẩu), đăng nhập, refresh, đăng xuất, quên / đổi mật khẩu |
 | Hồ sơ | `GET/PATCH /me`, ảnh (≤ 6), sở thích (≤ 5, danh sách cố định), vị trí GPS, bộ lọc |
 | Khám phá | `GET /discover`: lọc giới tính / tuổi / chiều cao / khoảng cách (Haversine) / sở thích, điểm tương hợp |
-| Vuốt & match | `POST /swipes`, `GET /swipes/history`, `GET /likes/received` (Ai đã thích bạn, push `NEW_LIKE`), `GET/DELETE /matches`, `POST/DELETE/GET /blocks`, `GET /users/:id` |
+| Vuốt & match | `POST /swipes`, `GET /likes/received` (Ai đã thích bạn, push `NEW_LIKE`), `GET/DELETE /matches`, `POST/DELETE/GET /blocks`, `GET /users/:id` |
 | Chat | `GET/POST /conversations`, `GET/POST .../messages`, `POST .../read`, `POST /chat/images`; socket `message:new`, `message:read`, `typing`, `presence` |
 | Thông báo | `POST/DELETE /me/devices` (FCM token), `GET /notifications`, `POST /notifications/read`; push khi match, tin nhắn, kết bạn, bình luận, cảm xúc |
 | Bạn bè | `GET /users/search`, `POST/GET /friends/requests`, `POST .../accept`, `DELETE .../:id`, `GET /friends`, `DELETE /friends/:userId` |
