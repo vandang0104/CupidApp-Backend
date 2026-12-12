@@ -213,7 +213,7 @@ Tên trường JSON khớp đúng tên dưới đây (Gson map thẳng). Kiểu 
 | `UserProfile` (người khác) | `UserCard` + `username, matchId, mySwipe, friendStatus, friendshipId` | `GET /users/{id}` |
 | `SwipeResponse` | `matched`, `match{id, createdAt, user}` | |
 | `MatchItem` | `id, createdAt, user, conversationId` | |
-| `ConversationItem` | `id, user, lastMessage, unreadCount, isOnline, lastActiveAt, canChat, lastMessageAt, createdAt` | |
+| `ConversationItem` | `id, user, lastMessage, unreadCount, isOnline, lastActiveAt, canChat, isMatched, lastMessageAt, createdAt` | |
 | `Message` | `id, conversationId, senderId, type, content, mediaUrl, createdAt, readAt` | REST và socket `message:new` |
 | `NotificationItem` | `id, type, data (Map), actor (UserCard, có thể null), readAt, createdAt` | |
 | `Post` | `id, author, content, images[{id,url,position}], reactions{LIKE,LOVE,HAHA,WOW,SAD,ANGRY}, reactionCount, myReaction, commentCount, createdAt` | |

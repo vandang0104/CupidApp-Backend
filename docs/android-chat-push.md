@@ -40,6 +40,7 @@ Khi mở màn chat: gọi `GET /conversations/{id}/messages` lấy 30 tin mới 
   "isOnline": true,
   "lastActiveAt": "2026-11-16T09:12:00.000Z",
   "canChat": true,
+  "isMatched": true,
   "lastMessageAt": "2026-11-16T09:12:00.000Z",
   "createdAt": "2026-11-15T20:00:00.000Z"
 }
@@ -47,6 +48,7 @@ Khi mở màn chat: gọi `GET /conversations/{id}/messages` lấy 30 tin mới 
 
 - `lastMessage` là `null` khi chưa có tin.
 - `canChat = false`: đã hủy match và không là bạn bè. Vẫn xem được lịch sử, nhưng ô nhập nên bị khóa với dòng "Không thể nhắn tin"; gửi sẽ bị 403.
+- `isMatched` (thêm 12/12): `true` khi đang match với người kia. Bạn bè chưa match (kể cả khi mình vừa gửi Ghép đôi mà họ chưa thích lại) là `false` dù `canChat = true`. Tab Ghép đôi chỉ liệt kê và đếm badge cho hội thoại `isMatched`; hội thoại của bạn bè nằm ở tab Bạn bè.
 - `isOnline`: người kia đang mở app. `lastActiveAt` để hiện "Hoạt động 5 phút trước" khi offline.
 
 ### `Message`
