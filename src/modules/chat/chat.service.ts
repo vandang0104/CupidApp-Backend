@@ -33,14 +33,14 @@ async function getOwnConversation(userId: string, conversationId: string): Promi
 }
 
 /**
- * Dựng các dòng cho danh sách chat: thẻ người kia, tin cuối, số chưa đọc, online, còn quyền chat không.
- * Gom thành 4 truy vấn cho cả trang thay vì N truy vấn mỗi hội thoại.
+ * Dựng các dòng cho danh sách chat: thẻ người kia, tin cuối, số chưa đọc, online, còn quyền chat không,
+ * đang match không. Gom thành vài truy vấn cho cả trang thay vì N truy vấn mỗi hội thoại.
  */
 async function buildItems(userId: string, convs: Conv[]): Promise<ConversationItem[]> {
   if (convs.length === 0) return [];
   const ids = convs.map((c) => c.id);
   const otherIds = convs.map((c) => otherOf(c, userId));
-  const [cards, lastMessages, unread, partners, others] = await Promise.all([
+  const [cards, lastMessages, unread, partners, others, matches] = await Promise.all([
     loadCards(userId, otherIds),
     // distinct theo conversationId sau khi sắp mới nhất trước = tin cuối của từng hội thoại
     prisma.message.findMany({
@@ -55,11 +55,23 @@ async function buildItems(userId: string, convs: Conv[]): Promise<ConversationIt
     }),
     chatPartnerIds(userId),
     prisma.user.findMany({ where: { id: { in: otherIds } }, select: { id: true, lastActiveAt: true } }),
+    // Match còn hiệu lực với những người trong trang này (bạn bè chưa match thì không có).
+    prisma.match.findMany({
+      where: {
+        unmatchedAt: null,
+        OR: [
+          { userAId: userId, userBId: { in: otherIds } },
+          { userBId: userId, userAId: { in: otherIds } },
+        ],
+      },
+      select: { userAId: true, userBId: true },
+    }),
   ]);
   const lastByConv = new Map(lastMessages.map((m) => [m.conversationId, toMessage(m)]));
   const unreadByConv = new Map(unread.map((u) => [u.conversationId, u._count._all]));
   const partnerSet = new Set(partners);
   const lastActive = new Map(others.map((u) => [u.id, u.lastActiveAt]));
+  const matchedSet = new Set(matches.map((m) => otherOf(m, userId)));
 
   return convs.flatMap((c) => {
     const otherId = otherOf(c, userId);
@@ -74,6 +86,8 @@ async function buildItems(userId: string, convs: Conv[]): Promise<ConversationIt
         isOnline: isOnline(otherId),
         lastActiveAt: lastActive.get(otherId)?.toISOString() ?? null,
         canChat: partnerSet.has(otherId),
+        // Bị chặn / bị khóa thì canChat=false, khi đó cũng không tính là đang match.
+        isMatched: partnerSet.has(otherId) && matchedSet.has(otherId),
         lastMessageAt: c.lastMessageAt?.toISOString() ?? null,
         createdAt: c.createdAt.toISOString(),
       },

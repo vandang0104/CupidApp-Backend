@@ -53,6 +53,10 @@ export const ConversationItem = z
     canChat: z
       .boolean()
       .openapi({ description: "false: đã hủy match và không là bạn bè, chỉ xem được lịch sử, gửi tin sẽ bị 403" }),
+    isMatched: z.boolean().openapi({
+      description:
+        "true: đang match với người kia (và chat được). Bạn bè chưa match là false: tab Ghép đôi chỉ liệt kê hội thoại isMatched",
+    }),
     lastMessageAt: z.string().nullable(),
     createdAt: z.string(),
   })
