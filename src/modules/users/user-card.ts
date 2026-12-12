@@ -25,16 +25,13 @@ export type UserCard = z.infer<typeof UserCard>;
  * Trả về Map theo id: findMany không giữ thứ tự của `ids`, nên nơi gọi tự sắp lại theo thứ tự mình cần.
  * Id không còn hồ sơ (vd tài khoản vừa bị xóa) thì không có trong Map.
  */
-export async function loadCards(
-  viewerId: string,
-  ids: string[],
-  { includeLocked = false }: { includeLocked?: boolean } = {},
-): Promise<Map<string, UserCard>> {
+export async function loadCards(viewerId: string, ids: string[]): Promise<Map<string, UserCard>> {
   if (ids.length === 0) return new Map();
   const [profiles, myInterests] = await Promise.all([
     prisma.profile.findMany({
-      // Người bị admin khóa không có thẻ: biến khỏi match, chat, bạn bè, bình luận... (chỉ admin xem được).
-      where: { userId: { in: ids }, ...(!includeLocked && { user: { lockedAt: null } }) },
+      // Người bị admin khóa không có thẻ: biến khỏi match, chat, bạn bè, bình luận...
+      // (trang admin xem họ bằng hàm riêng trong admin.service.ts, không qua đây).
+      where: { userId: { in: ids }, user: { lockedAt: null } },
       include: {
         city: { select: { id: true, name: true } },
         user: {
