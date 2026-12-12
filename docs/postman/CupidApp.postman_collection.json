@@ -1478,33 +1478,6 @@
               }
             }
           ]
-        },
-        {
-          "name": "Bài viết của một người",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/api/v1/users/{{targetUserId}}/posts?limit=10",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "v1",
-                "users",
-                "{{targetUserId}}",
-                "posts"
-              ],
-              "query": [
-                {
-                  "key": "limit",
-                  "value": "10"
-                }
-              ]
-            },
-            "description": ""
-          }
         }
       ],
       "description": "Giai đoạn 1 và 3"

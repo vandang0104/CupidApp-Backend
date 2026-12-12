@@ -111,7 +111,6 @@ Cách dựng FCM: mục 6.
 | `CreatePostFragment` | `POST /posts` multipart: `content` + `images` (lặp, tối đa 4) |
 | `CommentsFragment` | `GET /posts/{id}/comments`, `POST /posts/{id}/comments { content }`, `DELETE /comments/{id}` |
 | Thả / bỏ cảm xúc | `PUT /posts/{id}/reaction { type }`, `DELETE /posts/{id}/reaction` |
-| Tab bài viết trên hồ sơ | `GET /users/{userId}/posts` |
 | Xóa bài | `DELETE /posts/{id}` (chỉ tác giả) |
 
 ## 5. Socket: một lớp dùng chung cho cả app

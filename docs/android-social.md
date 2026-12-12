@@ -50,7 +50,6 @@ Nên debounce ô tìm kiếm ~300 ms, và chỉ gọi khi `q` có ít nhất 1 k
 |---|---|---|
 | Bảng tin (feed) | `GET /feed?limit=10` rồi `GET /feed?limit=10&before=<nextCursor>` | `{ items, hasMore, nextCursor }`, mới nhất trước |
 | Nút "Đăng bài" | `POST /posts` multipart: field `content` (chữ), field `images` lặp cho mỗi ảnh (≤ 4, ≤ 5 MB) | 201, trả `Post` |
-| Bài của một người (tab trên hồ sơ) | `GET /users/{userId}/posts?limit=10&before=` | giống feed |
 | Một bài (mở từ thông báo) | `GET /posts/{postId}` | `Post` |
 | Xóa bài của mình | `DELETE /posts/{postId}` | 204 |
 | Danh sách bình luận | `GET /posts/{postId}/comments?limit=20&offset=0` | `{ items, hasMore }`, **cũ nhất trước** |

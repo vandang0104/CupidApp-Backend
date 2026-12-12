@@ -70,7 +70,7 @@ Không phải tác giả mà xóa → 403 `FORBIDDEN` (khác 404: bài có tồn
 
 ### Phạm vi bảng tin (quyết định 13/11)
 
-Đặc tả không ghi ai thấy bài của ai. Mặc định đã chốt: **bài của tôi + bạn bè + người đang match**, chính là `[tôi, ...chatPartnerIds(tôi)]` ([posts.service.ts:110-113](../../src/modules/posts/posts.service.ts#L110-L113)), nên luật "ai thấy bài" trùng luật "ai chat được" và tự loại người có chặn. Người lạ không có trong feed nhưng vẫn mở được bài rời hoặc tab bài viết trên hồ sơ (`GET /users/:id/posts`) nếu không chặn. Muốn đổi phạm vi chỉ sửa một dòng.
+Đặc tả không ghi ai thấy bài của ai. Mặc định đã chốt: **bài của tôi + bạn bè + người đang match**, chính là `[tôi, ...chatPartnerIds(tôi)]` ([posts.service.ts:110-113](../../src/modules/posts/posts.service.ts#L110-L113)), nên luật "ai thấy bài" trùng luật "ai chat được" và tự loại người có chặn. Người lạ không có trong feed nhưng vẫn mở được bài rời (`GET /posts/:id`) nếu không chặn. Muốn đổi phạm vi chỉ sửa một dòng.
 
 Feed phân trang **con trỏ** như tin nhắn (`before=<postId>`, so `createdAt` rồi `id`), vì bài mới liên tục được chèn vào đầu. Bình luận dùng `offset`, sắp **cũ nhất trước** (đọc như luồng hội thoại).
 
