@@ -7,8 +7,6 @@ import { z } from "../../lib/zod.js";
 import { currentUserId, requireAuth } from "../../middlewares/auth.js";
 import { FriendStatusEnum } from "../friends/friends.routes.js";
 import { friendStatusMap } from "../friends/friends.service.js";
-import { listUserPosts } from "../posts/posts.service.js";
-import { PostCursorQuery, PostPage } from "../posts/posts.schemas.js";
 import { UserCard, loadCards } from "./user-card.js";
 import { searchUsers } from "./users.search.js";
 
@@ -110,22 +108,4 @@ registry.registerPath({
   description: "Hai người có chặn nhau (bất kỳ chiều nào) thì trả 404 như không tồn tại.",
   request: { params: UserIdParams },
   responses: { 200: json(UserProfile), ...errors({ ...authErrors, 404: "USER_NOT_FOUND" }) },
-});
-
-// ── Bài viết của một người ──
-
-usersRouter.get("/:userId/posts", async (req, res) => {
-  const { userId } = UserIdParams.parse(req.params);
-  const { before, limit } = PostCursorQuery.parse(req.query);
-  res.json(await listUserPosts(currentUserId(res), userId, before, limit));
-});
-registry.registerPath({
-  method: "get",
-  path: "/users/{userId}/posts",
-  tags: ["Bài viết"],
-  security,
-  summary: "Bài viết của một người (kể cả của tôi), mới nhất trước",
-  description: "Có chặn thì 404. Phân trang con trỏ giống /feed.",
-  request: { params: UserIdParams, query: PostCursorQuery },
-  responses: { 200: json(PostPage), ...errors({ ...authErrors, 400: "INVALID_CURSOR", 404: "USER_NOT_FOUND" }) },
 });

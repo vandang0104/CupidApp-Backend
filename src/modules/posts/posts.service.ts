@@ -112,12 +112,6 @@ export async function listFeed(viewerId: string, before: string | undefined, lim
   return pagePosts(viewerId, [viewerId, ...partners], before, limit);
 }
 
-export async function listUserPosts(viewerId: string, authorId: string, before: string | undefined, limit: number) {
-  const exists = await prisma.user.findUnique({ where: { id: authorId }, select: { id: true } });
-  if (!exists || (await isBlockedEither(viewerId, authorId))) throw new HttpError(404, "USER_NOT_FOUND", "Không tìm thấy người dùng");
-  return pagePosts(viewerId, [authorId], before, limit);
-}
-
 /** Xóa bài: chỉ tác giả. Xóa ảnh trên Cloudinary sau khi xóa DB (không chờ). */
 export async function deletePost(userId: string, postId: string) {
   await removePost(postId, (post) => {

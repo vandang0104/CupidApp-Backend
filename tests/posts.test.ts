@@ -110,10 +110,7 @@ describe("Bảng tin và quyền xem", () => {
     assert.ok(!all.includes(ids[3]) && !all.includes(ids[4]));
     expectError(await me.client.get(`/feed?before=${NIL}`), 400, "INVALID_CURSOR");
 
-    // Bài của một người
-    const mine = await friend.client.get(`/users/${me.id}/posts?limit=10`);
-    assert.equal(mine.body.items.length, 5);
-    expectError(await me.client.get(`/users/${blocker.id}/posts`), 404, "USER_NOT_FOUND");
+    // Bài của người đã chặn mình: mở trực tiếp cũng 404
     expectError(await me.client.get(`/posts/${ids[4]}`), 404, "POST_NOT_FOUND");
     expectError(await me.client.post(`/posts/${ids[4]}/comments`, { content: "?" }), 404, "POST_NOT_FOUND");
     expectError(await me.client.put(`/posts/${ids[4]}/reaction`, { type: "LIKE" }), 404, "POST_NOT_FOUND");
