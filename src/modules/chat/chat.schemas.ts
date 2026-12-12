@@ -3,6 +3,7 @@ import { UserCard } from "../users/user-card.js";
 
 export const MAX_MESSAGE_LENGTH = 2000;
 export const MESSAGES_PAGE_MAX = 50;
+const CLOUDINARY_PREFIX = "https://res.cloudinary.com/";
 
 // AUDIO, FILE, STICKER có trong DB nhưng là P2, chưa mở ở API gửi.
 export const SendableMessageType = z.enum(["TEXT", "IMAGE"]).openapi("SendableMessageType", {
@@ -28,7 +29,14 @@ export const SendMessageBody = z
   .object({
     type: SendableMessageType.default("TEXT"),
     content: z.string().trim().min(1).max(MAX_MESSAGE_LENGTH).optional().openapi({ example: "Chào bạn 👋" }),
-    mediaUrl: z.url().max(500).optional().openapi({ description: "Bắt buộc khi type = IMAGE; lấy từ POST /chat/images" }),
+    // Chỉ nhận ảnh trên Cloudinary (nơi POST /chat/images lưu ảnh), không cho gửi link tùy ý
+    // (http thường, ảnh theo dõi IP người xem...).
+    mediaUrl: z
+      .url()
+      .max(500)
+      .startsWith(CLOUDINARY_PREFIX, { message: "Ảnh phải tải lên bằng POST /chat/images" })
+      .optional()
+      .openapi({ description: "Bắt buộc khi type = IMAGE; URL lấy từ POST /chat/images (https://res.cloudinary.com/...)" }),
   })
   .refine((m) => m.type !== "TEXT" || m.content, { message: "Tin nhắn chữ cần có content", path: ["content"] })
   .refine((m) => m.type !== "IMAGE" || m.mediaUrl, { message: "Tin nhắn ảnh cần có mediaUrl", path: ["mediaUrl"] })

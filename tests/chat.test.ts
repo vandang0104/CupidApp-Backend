@@ -122,6 +122,10 @@ describe("Tin nhắn", () => {
     expectError(await a.client.post(url, { content: "   " }), 400, "VALIDATION_ERROR");
     expectError(await a.client.post(url, { type: "IMAGE" }), 400, "VALIDATION_ERROR");
     expectError(await a.client.post(url, { type: "IMAGE", mediaUrl: "khong-phai-url" }), 400, "VALIDATION_ERROR");
+    // Chỉ nhận ảnh Cloudinary (từ POST /chat/images), không nhận link tùy ý
+    expectError(await a.client.post(url, { type: "IMAGE", mediaUrl: "https://evil.example/track.gif" }), 400, "VALIDATION_ERROR");
+    expectError(await a.client.post(url, { type: "IMAGE", mediaUrl: "http://res.cloudinary.com/demo/image/upload/sample.jpg" }), 400, "VALIDATION_ERROR");
+    expectError(await a.client.post(url, { type: "IMAGE", mediaUrl: "https://res.cloudinary.com.evil.example/x.jpg" }), 400, "VALIDATION_ERROR");
     expectError(await a.client.post(url, { type: "STICKER", content: "x" }), 400, "VALIDATION_ERROR");
     expectError(await a.client.post(url, { content: "x".repeat(2001) }), 400, "VALIDATION_ERROR");
 
