@@ -67,12 +67,3 @@ export async function loadCards(viewerId: string, ids: string[]): Promise<Map<st
     }),
   );
 }
-
-/** Thẻ theo đúng thứ tự `ids`, bỏ qua id không còn hồ sơ. */
-export async function loadCardList(viewerId: string, ids: string[]) {
-  const cards = await loadCards(viewerId, ids);
-  return ids.flatMap((id) => {
-    const card = cards.get(id);
-    return card ? [card] : [];
-  });
-}
