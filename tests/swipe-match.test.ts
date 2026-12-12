@@ -78,24 +78,6 @@ describe("Vuốt và match", () => {
       assert.equal((await a.client.get("/matches")).body.items.length, 1);
     }
   });
-
-  it("lịch sử vuốt: lọc theo action, phân trang", async () => {
-    const a = await registerUser(server.url);
-    const targets = await Promise.all([1, 2, 3].map(() => registerUser(server.url)));
-    await a.client.post("/swipes", { targetId: targets[0].id, action: "LIKE" });
-    await a.client.post("/swipes", { targetId: targets[1].id, action: "PASS" });
-    await a.client.post("/swipes", { targetId: targets[2].id, action: "LIKE" });
-
-    const all = await a.client.get("/swipes/history?limit=2");
-    assert.equal(all.body.items.length, 2);
-    assert.equal(all.body.hasMore, true);
-    assert.equal(all.body.items[0].user.id, targets[2].id, "mới nhất trước");
-    const likes = await a.client.get("/swipes/history?action=LIKE");
-    assert.deepEqual(likes.body.items.map((i: any) => i.action), ["LIKE", "LIKE"]);
-    const page2 = await a.client.get("/swipes/history?limit=2&offset=2");
-    assert.equal(page2.body.items.length, 1);
-    assert.equal(page2.body.hasMore, false);
-  });
 });
 
 describe("Hủy match và chặn", () => {
@@ -133,7 +115,6 @@ describe("Hủy match và chặn", () => {
     assert.equal(await sees(b, a), true, "B thấy lại A");
     for (const [u, other] of [[a, b], [b, a]] as const) {
       assert.ok(!(await u.client.get("/likes/received")).body.items.some((i: any) => i.user.id === other.id), "không còn ở Ai đã thích bạn");
-      assert.ok(!(await u.client.get("/swipes/history")).body.items.some((i: any) => i.user.id === other.id), "lịch sử vuốt mất lượt đó");
     }
     assert.equal(await prisma.swipe.count({ where: { OR: [{ swiperId: a.id, targetId: b.id }, { swiperId: b.id, targetId: a.id }] } }), 0);
     expectError(await a.client.post(`/conversations/${conv.body.id}/messages`, { content: "?" }), 403, "CHAT_NOT_ALLOWED");
@@ -194,7 +175,6 @@ describe("Hủy match và chặn", () => {
 
     const blocks = await a.client.get("/blocks");
     assert.deepEqual(blocks.body.items.map((i: any) => i.user.id).sort(), [b.id, c.id].sort());
-    assert.ok(!(await a.client.get("/swipes/history")).body.items.some((i: any) => i.user.id === b.id), "lịch sử ẩn người đã chặn");
 
     // Đang chặn: không thấy nhau ở Khám phá / Ai đã thích bạn, lượt vuốt của cặp đã bị xóa
     assert.equal(await sees(a, b), false);

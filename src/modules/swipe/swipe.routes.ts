@@ -58,32 +58,6 @@ registry.registerPath({
   },
 });
 
-const HistoryQuery = z.object({
-  action: SwipeActionEnum.optional().openapi({ description: "Bỏ trống để lấy cả hai" }),
-  limit: z.coerce.number().int().min(1).max(50).default(20),
-  offset: z.coerce.number().int().min(0).default(0),
-});
-const HistoryResponse = z
-  .object({
-    items: z.array(z.object({ action: SwipeActionEnum, createdAt: z.string(), user: UserCard })),
-    hasMore: z.boolean(),
-  })
-  .openapi("SwipeHistory");
-
-swipeRouter.get("/history", async (req, res) => {
-  const { action, limit, offset } = HistoryQuery.parse(req.query);
-  res.json(await swipes.history(currentUserId(res), action, limit, offset));
-});
-registry.registerPath({
-  method: "get",
-  path: "/swipes/history",
-  tags,
-  security,
-  summary: "Lịch sử vuốt của tôi, mới nhất trước",
-  request: { query: HistoryQuery },
-  responses: { 200: json(HistoryResponse), ...errors(authErrors) },
-});
-
 // ── Ai đã thích bạn: /likes ──
 
 export const likesRouter = Router();

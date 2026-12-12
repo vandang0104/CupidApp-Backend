@@ -144,30 +144,3 @@ export async function receivedLikes(userId: string, limit: number, offset: numbe
     total,
   };
 }
-
-/** Lịch sử vuốt của tôi, mới nhất trước. Ẩn người đã chặn / chặn mình. */
-export async function history(userId: string, action: SwipeAction | undefined, limit: number, offset: number) {
-  const rows = await prisma.swipe.findMany({
-    where: {
-      swiperId: userId,
-      ...(action && { action }),
-      target: {
-        blocksMade: { none: { blockedId: userId } },
-        blocksReceived: { none: { blockerId: userId } },
-      },
-    },
-    orderBy: [{ createdAt: "desc" }, { id: "asc" }],
-    take: limit + 1,
-    skip: offset,
-    select: { targetId: true, action: true, createdAt: true },
-  });
-  const page = rows.slice(0, limit);
-  const cards = await loadCards(userId, page.map((r) => r.targetId));
-  return {
-    items: page.flatMap((r) => {
-      const user = cards.get(r.targetId);
-      return user ? [{ action: r.action, createdAt: r.createdAt.toISOString(), user }] : [];
-    }),
-    hasMore: rows.length > limit,
-  };
-}

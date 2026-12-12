@@ -56,7 +56,7 @@ registry.registerPath({
   security,
   summary: "Hủy match (unmatch)",
   description:
-    "Hai người biến khỏi danh sách match của nhau. Lượt vuốt giữa hai người bị xóa (cũng mất khỏi /swipes/history), " +
+    "Hai người biến khỏi danh sách match của nhau. Lượt vuốt giữa hai người bị xóa, " +
     "nên họ **lại hiện ở Khám phá của nhau** (nếu qua bộ lọc) như chưa từng vuốt; thích nhau lại thì match lại " +
     "(cùng matchId cũ, cùng hội thoại cũ). Hội thoại và tin nhắn giữ nguyên.",
   request: { params: MatchIdParams },
@@ -87,8 +87,8 @@ registry.registerPath({
   security,
   summary: "Chặn một người",
   description:
-    "Tự hủy match, xóa quan hệ bạn bè (kể cả lời mời đang chờ) và xóa lượt vuốt giữa hai người (mất khỏi " +
-    "/swipes/history). Trong lúc chặn, hai bên không thấy nhau ở Khám phá, không xem được hồ sơ, không vuốt và " +
+    "Tự hủy match, xóa quan hệ bạn bè (kể cả lời mời đang chờ) và xóa lượt vuốt giữa hai người. " +
+    "Trong lúc chặn, hai bên không thấy nhau ở Khám phá, không xem được hồ sơ, không vuốt và " +
     "không nhắn tin được. Chặn lại người đã chặn thì vẫn trả 204.",
   request: { body: { content: { "application/json": { schema: BlockBody } } } },
   responses: { 204: noContent, ...errors({ ...authErrors, 400: "VALIDATION_ERROR, CANNOT_BLOCK_SELF", 404: "USER_NOT_FOUND" }) },
