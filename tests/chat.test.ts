@@ -63,6 +63,7 @@ describe("Hội thoại", () => {
     assert.equal(created.body.lastMessage, null);
     assert.equal(created.body.unreadCount, 0);
     assert.equal(created.body.canChat, true);
+    assert.equal(created.body.isMatched, true);
     assert.equal(created.body.isOnline, false);
 
     const again = await b.client.post("/conversations", { userId: a.id });
@@ -214,6 +215,7 @@ describe("Tin nhắn", () => {
     const list = await a.client.get("/conversations");
     assert.equal(list.body.items.length, 1);
     assert.equal(list.body.items[0].canChat, false);
+    assert.equal(list.body.items[0].isMatched, false);
     // Lịch sử vẫn đọc được
     assert.equal((await a.client.get(`/conversations/${conv.id}/messages`)).body.items.length, 1);
   });
@@ -231,7 +233,32 @@ describe("Tin nhắn", () => {
     const [userAId, userBId] = [a.id, b.id].sort();
     await prisma.friendship.create({ data: { userAId, userBId, requesterId: a.id, status: "ACCEPTED", acceptedAt: new Date() } });
     assert.equal((await a.client.post(`/conversations/${conv.id}/messages`, { content: "bạn bè rồi" })).status, 201);
-    assert.equal((await a.client.get("/conversations")).body.items[0].canChat, true);
+    const item = (await a.client.get("/conversations")).body.items[0];
+    assert.equal(item.canChat, true);
+    assert.equal(item.isMatched, false, "chat được vì là bạn bè, không phải vì match");
+  });
+
+  it("isMatched: bạn bè mới gửi Thích (chưa match) là false; thích nhau lại thì true; người lạ thứ ba không ảnh hưởng", async () => {
+    const a = await registerUser(server.url);
+    const b = await registerUser(server.url);
+    const c = await registerUser(server.url);
+    const [userAId, userBId] = [a.id, b.id].sort();
+    await prisma.friendship.create({ data: { userAId, userBId, requesterId: a.id, status: "ACCEPTED", acceptedAt: new Date() } });
+    await openConversation(a, b);
+    await makeMatch(a, c);
+    await openConversation(a, c);
+
+    // A gửi "Ghép đôi" cho bạn B, B chưa thích lại: vẫn chat được (bạn bè) nhưng chưa match.
+    assert.equal((await a.client.post("/swipes", { targetId: b.id, action: "LIKE" })).body.matched, false);
+    const before = (await a.client.get("/conversations")).body.items;
+    const withB = before.find((i: any) => i.user.id === b.id);
+    assert.equal(withB.canChat, true);
+    assert.equal(withB.isMatched, false);
+    assert.equal(before.find((i: any) => i.user.id === c.id).isMatched, true);
+
+    assert.equal((await b.client.post("/swipes", { targetId: a.id, action: "LIKE" })).body.matched, true);
+    const afterMatch = (await b.client.get("/conversations")).body.items.find((i: any) => i.user.id === a.id);
+    assert.equal(afterMatch.isMatched, true, "vừa là bạn vừa match");
   });
 });
 
