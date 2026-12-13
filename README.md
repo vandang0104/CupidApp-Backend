@@ -89,7 +89,7 @@ Tài khoản bị admin khóa nhận `403 ACCOUNT_LOCKED` (`details.reason` nế
 ```powershell
 npm run typecheck                                  # tsc cho src/ và tests/
 $env:TEST_DATABASE_URL = "postgresql://cupid:cupid@localhost:5432/cupid_test?schema=public"
-npm run test:e2e                                   # 60 test: HTTP + socket thật trên DB test riêng
+npm run test:e2e                                   # 86 test: HTTP + socket thật trên DB test riêng
 $env:BASE_URL = "https://cupid-nhom5.eastasia.cloudapp.azure.com"; npx tsx tests/smoke-remote.ts   # kiểm tra server đang chạy
 # thêm $env:ADMIN_EMAIL, $env:ADMIN_PASSWORD để chạy cả các bước admin (khóa / mở khóa tài khoản tạm)
 ```

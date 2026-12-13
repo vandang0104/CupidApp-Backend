@@ -64,7 +64,7 @@ export async function sendPush(userIds, payload) {
 
 **(c) Push không bao giờ làm chậm hay hỏng request chính.** Mọi lỗi bị bắt bên trong (`try/catch` bao hết, trả về số liệu). Nơi gọi dùng `void sendPush(...)` ([chat.service.ts:167](../../src/modules/chat/chat.service.ts#L167), [swipe.service.ts](../../src/modules/swipe/swipe.service.ts)): không `await`, response trả ngay dù FCM mất 2 giây hay Google sập. `PUSH_DRY_RUN=true` thì FCM kiểm tra mọi thứ (khóa, token) nhưng **không gửi tới máy**: bộ test luôn bật, nên không bao giờ có push thật bay tới điện thoại ai trong lúc test.
 
-`verifyPushCredential()` xin một access token từ Google bằng khóa service account, không gửi gì: test dùng để chứng minh khóa trên máy hợp lệ (ngày 13/11 pass với khóa thật).
+Nội dung push (`buildPushMessage`: push thường có `notification`, push cuộc gọi data-only có `ttl`) được kiểm tra bằng unit test trong `notifications-push.test.ts`, gọi thẳng hàm thật, không cần khóa Firebase.
 
 ## 5. Nội dung push và mở đúng màn
 
