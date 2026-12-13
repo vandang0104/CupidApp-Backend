@@ -1,7 +1,8 @@
 // Token04 ZEGOCLOUD: sinh rồi giải mã ngược bằng cùng thuật toán, đúng appId, userId, thời hạn. Không cần DB.
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { decodeToken04, generateToken04 } from "../src/lib/zego-token.js";
+import { generateToken04 } from "../src/lib/zego-token.js";
+import { decodeToken04 } from "./zego-decode.js";
 
 const APP_ID = 123456789;
 const SECRET = "0123456789abcdef0123456789abcdef"; // 32 ký tự, giả

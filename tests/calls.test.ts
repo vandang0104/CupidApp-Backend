@@ -12,7 +12,7 @@ process.env.CALL_RECONNECT_GRACE_MS = "700";
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { io as ioc, type Socket } from "socket.io-client";
-import { decodeToken04 } from "../src/lib/zego-token.js";
+import { decodeToken04 } from "./zego-decode.js";
 const { cleanup, disconnect, expectError, makeMatch, prisma, registerUser, sleep, startServer, waitFor } = await import(
   "./helpers.js"
 );
