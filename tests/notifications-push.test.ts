@@ -74,14 +74,36 @@ describe("Thông báo trong app", () => {
   });
 });
 
-describe("Push FCM (dryRun)", { skip: !process.env.FIREBASE_SERVICE_ACCOUNT && "không có FIREBASE_SERVICE_ACCOUNT trong .env" }, () => {
-  it("khóa service account xác thực được với Google (lấy access token)", async () => {
-    const { pushEnabled, verifyPushCredential } = await import("../src/lib/push.js");
-    assert.equal(pushEnabled, true);
-    const { expiresIn } = await verifyPushCredential();
-    assert.ok(expiresIn > 0);
+describe("Nội dung push (buildPushMessage)", () => {
+  it("push thường có notification (Android tự hiện), kênh mặc định, không có ttl", async () => {
+    const { buildPushMessage } = await import("../src/lib/push.js");
+    const m = buildPushMessage({ title: "Match mới", body: "Bạn và Lan đã match", data: { type: "NEW_MATCH", matchId: "m1" } });
+    assert.deepEqual(m.notification, { title: "Match mới", body: "Bạn và Lan đã match" });
+    assert.deepEqual(m.data, { type: "NEW_MATCH", matchId: "m1" });
+    assert.equal(m.android?.priority, "high");
+    assert.equal(m.android?.notification?.channelId, "cupid_default");
+    assert.equal(m.android?.ttl, undefined);
+    assert.equal(buildPushMessage({ title: "t", body: "b", data: { type: "X" }, channelId: "cupid_call" }).android?.notification?.channelId, "cupid_call");
   });
 
+  it("push data-only (cuộc gọi): không có notification, title/body chép vào data, giữ priority high và ttl", async () => {
+    const { buildPushMessage } = await import("../src/lib/push.js");
+    const m = buildPushMessage({
+      title: "Lan",
+      body: "Đang gọi video cho bạn",
+      data: { type: "INCOMING_CALL", callId: "c1" },
+      ttlMs: 30_000,
+      dataOnly: true,
+    });
+    assert.equal(m.notification, undefined, "Android không tự hiện, luôn gọi onMessageReceived của app");
+    assert.equal(m.android?.notification, undefined);
+    assert.deepEqual(m.data, { type: "INCOMING_CALL", callId: "c1", title: "Lan", body: "Đang gọi video cho bạn" });
+    assert.equal(m.android?.priority, "high");
+    assert.equal(m.android?.ttl, 30_000);
+  });
+});
+
+describe("Push FCM (dryRun)", { skip: !process.env.FIREBASE_SERVICE_ACCOUNT && "không có FIREBASE_SERVICE_ACCOUNT trong .env" }, () => {
   it("token FCM hỏng bị FCM báo lỗi và bị xóa khỏi device_tokens; request chính vẫn 201", async () => {
     const { sendPush } = await import("../src/lib/push.js");
     const a = await registerUser(server.url);

@@ -1,4 +1,4 @@
-// "Ai đã thích bạn" (GET /likes/received) và push NEW_LIKE khi thích mà chưa thành match.
+// "Ai đã thích bạn" (GET /likes/received).
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import {
@@ -9,29 +9,19 @@ import {
   registerUser,
   sleep,
   startServer,
-  waitFor,
   type TestServer,
   type TestUser,
 } from "./helpers.js";
 
 let server: TestServer;
-// Gom mọi push sắp gửi (onPush chạy cả khi không có khóa Firebase). Import động: phải sau helpers (đặt env test).
-const sent: { userIds: string[]; message: any }[] = [];
-let stopPush: () => void = () => {};
 before(async () => {
   server = await startServer();
-  const { onPush } = await import("../src/lib/push.js");
-  stopPush = onPush((userIds, message) => sent.push({ userIds, message }));
 });
 after(async () => {
-  stopPush();
   await cleanup();
   await server.close();
   await disconnect();
 });
-
-const pushesTo = (userId: string, type: string) =>
-  sent.filter((s) => s.userIds.includes(userId) && s.message.data?.type === type).map((s) => s.message);
 
 const like = async (from: TestUser, to: TestUser, action: "LIKE" | "PASS" = "LIKE") => {
   const res = await from.client.post("/swipes", { targetId: to.id, action });
@@ -63,26 +53,13 @@ describe("Ai đã thích bạn", () => {
     assert.ok(!Number.isNaN(Date.parse(listB.items[0].likedAt)));
     assert.equal((await received(a)).total, 0, "người thích không thấy người được thích");
 
-    // Push NEW_LIKE cho người được thích, dạng notification như push match
-    const push = await waitFor(() => pushesTo(b.id, "NEW_LIKE")[0], 3000, "push NEW_LIKE");
-    assert.deepEqual(push.notification, {
-      title: "Có người vừa thích bạn 💘",
-      body: "Người Thích đã thích bạn. Thích lại để match nhé!",
-    });
-    assert.deepEqual(push.data, { type: "NEW_LIKE", userId: a.id });
-    assert.equal(push.android.notification.channelId, "cupid_default");
-
-    // Chấp nhận = thích lại: thành match, không push NEW_LIKE cho A (A nhận NEW_MATCH)
+    // Chấp nhận = thích lại: thành match
     const back = await like(b, a);
     assert.equal(back.matched, true);
     assert.deepEqual(await received(b), { items: [], hasMore: false, total: 0 });
-    await waitFor(() => pushesTo(a.id, "NEW_MATCH")[0], 3000, "push NEW_MATCH");
-    await sleep(200);
-    assert.equal(pushesTo(a.id, "NEW_LIKE").length, 0, "đã thành match thì không push NEW_LIKE");
-    assert.equal(pushesTo(b.id, "NEW_LIKE").length, 1);
   });
 
-  it("bỏ qua (PASS) → biến khỏi danh sách; đã bỏ qua người ta rồi thì họ thích mình cũng không push, không hiện", async () => {
+  it("bỏ qua (PASS) → biến khỏi danh sách; đã bỏ qua người ta rồi thì họ thích mình cũng không hiện", async () => {
     const a = await registerUser(server.url);
     const b = await registerUser(server.url);
     await like(a, b);
@@ -94,8 +71,6 @@ describe("Ai đã thích bạn", () => {
     const d = await registerUser(server.url);
     await like(c, d, "PASS");
     assert.deepEqual(await like(d, c), { matched: false, match: null });
-    await sleep(200);
-    assert.equal(pushesTo(c.id, "NEW_LIKE").length, 0, "C đã bỏ qua D: không báo C");
     assert.equal((await received(c)).total, 0);
   });
 

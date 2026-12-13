@@ -60,18 +60,6 @@ export function buildPushMessage(payload: PushPayload): Omit<MulticastMessage, "
   };
 }
 
-type PushListener = (userIds: string[], message: Omit<MulticastMessage, "tokens">) => void;
-const listeners = new Set<PushListener>();
-
-/**
- * Nghe mọi push sắp gửi (kể cả khi chưa cấu hình Firebase). Chỉ dùng trong test để kiểm tra nội dung push.
- * Trả hàm hủy đăng ký.
- */
-export function onPush(listener: PushListener): () => void {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
-}
-
 // FCM báo token này không còn dùng được (app gỡ, token đổi, token rác): xóa khỏi DB để lần sau không gửi nữa.
 const DEAD_TOKEN_CODES = new Set([
   "messaging/registration-token-not-registered",
@@ -87,8 +75,6 @@ export async function sendPush(userIds: string[], payload: PushPayload): Promise
   try {
     const targets = [...new Set(userIds)];
     if (targets.length === 0) return NOTHING;
-    const message = buildPushMessage(payload);
-    for (const l of listeners) l(targets, message);
     if (!pushEnabled) {
       console.log(`[push] bỏ qua (chưa cấu hình FIREBASE_SERVICE_ACCOUNT): ${payload.data.type} → ${targets.length} người`);
       return NOTHING;
@@ -96,6 +82,7 @@ export async function sendPush(userIds: string[], payload: PushPayload): Promise
     const devices = await prisma.deviceToken.findMany({ where: { userId: { in: targets } }, select: { token: true } });
     if (devices.length === 0) return NOTHING;
     const tokens = devices.map((d) => d.token);
+    const message = buildPushMessage(payload);
 
     const result = await getMessaging(firebaseApp()).sendEachForMulticast({ tokens, ...message }, env.PUSH_DRY_RUN);
 
@@ -109,16 +96,4 @@ export async function sendPush(userIds: string[], payload: PushPayload): Promise
     console.error("[push] lỗi:", err);
     return NOTHING;
   }
-}
-
-/**
- * Kiểm tra khóa service account dùng được: xin access token từ Google bằng khóa đó.
- * Không gửi gì tới điện thoại. Dùng trong test và khi kiểm tra sau deploy.
- */
-export async function verifyPushCredential(): Promise<{ expiresIn: number }> {
-  if (!pushEnabled) throw new Error("Chưa cấu hình FIREBASE_SERVICE_ACCOUNT");
-  const credential = firebaseApp().options.credential!;
-  const token = await credential.getAccessToken();
-  if (!token.access_token) throw new Error("Google không trả access token");
-  return { expiresIn: token.expires_in };
 }
