@@ -5,8 +5,13 @@
 // 1 tiến trình (1 container). Hệ quả: khởi động lại API là mất các cuộc gọi đang diễn ra (app nhận lỗi 404 khi bấm,
 // tự đóng màn gọi), và không có lịch sử cuộc gọi. Chạy nhiều tiến trình thì phải chuyển sang DB hoặc Redis.
 //
-// Hẹn giờ (setTimeout): đổ chuông quá CALL_RING_TIMEOUT_MS (30 giây) → MISSED; một bên mất hết socket quá
+// Hẹn giờ (setTimeout): đổ chuông quá CALL_RING_TIMEOUT_MS (30 giây) → MISSED; một bên rời cuộc gọi quá
 // CALL_RECONNECT_GRACE_MS (15 giây) → ENDED / DISCONNECTED. Timer được xóa ngay khi trạng thái đổi.
+//
+// "Rời cuộc gọi" xét theo THIẾT BỊ đang ở trong phòng, không theo cả tài khoản: vào phòng ZEGO thì app gửi socket
+// `call:join { callId }`, server nhớ socket đó. Socket đó ngắt thì đếm giờ, kể cả khi người đó còn máy khác đang
+// mở app; chỉ `call:join` từ socket mới (máy đó nối lại, hoặc mở lại app và vào lại phòng) mới dừng đếm giờ.
+// App chưa gửi call:join (bản cũ, hoặc đang đổ chuông) thì xét như trước: mất hết kết nối mới đếm giờ.
 import { randomUUID } from "node:crypto";
 import { env } from "../../config/env.js";
 import { HttpError } from "../../lib/http-error.js";
@@ -14,7 +19,7 @@ import { prisma } from "../../lib/prisma.js";
 import { sendPush } from "../../lib/push.js";
 import { canChat } from "../../lib/relationship.js";
 import { generateToken04 } from "../../lib/zego-token.js";
-import { emitToUser, isOnline, onPresenceChange } from "../../realtime/socket.js";
+import { emitToUser, isOnline, isSocketConnected, onPresenceChange, onSocketConnection } from "../../realtime/socket.js";
 import { loadCards, type UserCard } from "../users/user-card.js";
 import type { Call, CallStatus, CallType, EndedReason, ZegoConfig } from "./calls.schemas.js";
 
@@ -41,6 +46,8 @@ type CallRecord = {
   ringTimer: NodeJS.Timeout | null;
   /** Timer chờ kết nối lại, theo userId của người đang mất kết nối. */
   graceTimers: Map<string, NodeJS.Timeout>;
+  /** Socket của thiết bị đang ở trong phòng, theo userId (app gửi call:join khi vào phòng). */
+  roomSockets: Map<string, string>;
 };
 
 /** Mọi cuộc gọi còn trong bộ nhớ, theo id. */
@@ -113,6 +120,7 @@ function finish(c: CallRecord, status: Exclude<CallStatus, "RINGING" | "ACCEPTED
   c.ringTimer = null;
   for (const t of c.graceTimers.values()) clearTimeout(t);
   c.graceTimers.clear();
+  c.roomSockets.clear();
   for (const id of [c.callerId, c.calleeId]) if (activeByUser.get(id) === c.id) activeByUser.delete(id);
   setTimeout(() => calls.delete(c.id), KEEP_FINISHED_MS).unref();
 }
@@ -171,6 +179,7 @@ export async function createCall(callerId: string, calleeId: string, type: CallT
     callerName: callerProfile?.displayName ?? "",
     ringTimer: null,
     graceTimers: new Map(),
+    roomSockets: new Map(),
   };
   calls.set(c.id, c);
   activeByUser.set(callerId, c.id);
@@ -274,25 +283,60 @@ export function endCallsOfUser(userId: string, reason: EndedReason) {
   endCallBetween(userId, otherParty(c, userId), reason);
 }
 
-// Mất hết socket khi đang có cuộc gọi: chờ CALL_RECONNECT_GRACE_MS; kết nối lại kịp thì thôi, không thì kết thúc
-// và báo người còn lại. Người nhận offline ngay từ đầu (nhận qua push) không tính: chỉ xét lúc chuyển sang offline.
-onPresenceChange((userId, online) => {
+// ── Mất kết nối giữa cuộc gọi ──
+
+function activeCallOf(userId: string) {
   const id = activeByUser.get(userId);
   const c = id ? calls.get(id) : undefined;
-  if (!c || !isActive(c)) return;
-  if (online) {
-    const t = c.graceTimers.get(userId);
-    if (t) clearTimeout(t);
-    c.graceTimers.delete(userId);
-    return;
-  }
+  return c && isActive(c) ? c : undefined;
+}
+
+/** Người này đã rời cuộc gọi chưa: đã báo socket trong phòng thì xét đúng socket đó, chưa thì xét còn kết nối nào không. */
+function goneFromCall(c: CallRecord, userId: string) {
+  const socketId = c.roomSockets.get(userId);
+  return socketId ? !isSocketConnected(socketId) : !isOnline(userId);
+}
+
+/** Chờ CALL_RECONNECT_GRACE_MS; hết giờ mà người đó vẫn chưa quay lại thì kết thúc và báo người còn lại. */
+function startGrace(c: CallRecord, userId: string) {
   if (c.graceTimers.has(userId)) return;
   const timer = setTimeout(() => {
     c.graceTimers.delete(userId);
-    if (!isActive(c) || isOnline(userId)) return;
+    if (!isActive(c) || !goneFromCall(c, userId)) return;
     finish(c, "ENDED", "DISCONNECTED");
     emitCall(otherParty(c, userId), "call:ended", c);
   }, env.CALL_RECONNECT_GRACE_MS);
   timer.unref();
   c.graceTimers.set(userId, timer);
+}
+
+function cancelGrace(c: CallRecord, userId: string) {
+  const t = c.graceTimers.get(userId);
+  if (t) clearTimeout(t);
+  c.graceTimers.delete(userId);
+}
+
+// Mất hết kết nối (offline) khi đang có cuộc gọi: bắt đầu đếm giờ. Người nhận offline ngay từ đầu (nhận qua push)
+// không tính: chỉ xét lúc chuyển sang offline. Online lại chỉ dừng đếm giờ khi chưa báo socket trong phòng; đã báo
+// thì máy khác online không tính, phải chờ call:join từ socket mới.
+onPresenceChange((userId, online) => {
+  const c = activeCallOf(userId);
+  if (!c) return;
+  if (!online) startGrace(c, userId);
+  else if (!c.roomSockets.has(userId)) cancelGrace(c, userId);
+});
+
+// Theo dõi đúng thiết bị đang ở trong phòng: ngắt đúng socket đó là đếm giờ, dù người đó còn máy khác đang mở app.
+onSocketConnection((socket, userId) => {
+  socket.on("call:join", (payload: { callId?: unknown } | undefined) => {
+    const callId = typeof payload?.callId === "string" ? payload.callId : null;
+    const c = callId ? calls.get(callId) : undefined;
+    if (!c || c.status !== "ACCEPTED" || (c.callerId !== userId && c.calleeId !== userId)) return;
+    c.roomSockets.set(userId, socket.id);
+    cancelGrace(c, userId);
+  });
+  socket.on("disconnect", () => {
+    const c = activeCallOf(userId);
+    if (c && c.roomSockets.get(userId) === socket.id) startGrace(c, userId);
+  });
 });

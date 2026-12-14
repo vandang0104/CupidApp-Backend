@@ -1,7 +1,7 @@
 // Socket.IO: kênh realtime cho chat (tin mới, đã xem, đang gõ, online/offline).
 //
 // Nguyên tắc: client GỬI qua REST (POST /conversations/:id/messages), server PHÁT qua socket.
-// Socket chỉ nhận từ client hai sự kiện nhẹ là typing:start / typing:stop.
+// Socket chỉ nhận từ client các sự kiện nhẹ: typing:start / typing:stop, và call:join (module calls tự gắn).
 //
 // Mỗi người dùng có một room `user:<id>`; một người mở app trên nhiều máy thì mọi máy đều nằm trong room đó,
 // nên emitToUser() tới được tất cả. Online = còn ít nhất 1 kết nối (đếm trong bộ nhớ, không lưu DB).
@@ -38,8 +38,20 @@ function notifyPresence(userId: string, online: boolean) {
   }
 }
 
+/**
+ * Module khác (calls) gắn thêm sự kiện riêng cho từng kết nối, cùng lý do đăng ký như onPresenceChange.
+ * Gọi sau khi kết nối đã được đếm, nên trong listener isOnline(userId) đã là true.
+ */
+type ConnectionListener = (socket: Socket, userId: string) => void;
+const connectionListeners: ConnectionListener[] = [];
+export function onSocketConnection(listener: ConnectionListener) {
+  connectionListeners.push(listener);
+}
+
 export const userRoom = (userId: string) => `user:${userId}`;
 export const isOnline = (userId: string) => (connections.get(userId) ?? 0) > 0;
+/** Một kết nối cụ thể (theo socket.id) còn mở không. Lúc sự kiện "disconnect" chạy, socket đó đã bị gỡ nên trả false. */
+export const isSocketConnected = (socketId: string) => io?.sockets.sockets.get(socketId)?.connected ?? false;
 
 /** Phát một sự kiện tới mọi máy của một người. Không có io (vd script chạy rời) thì bỏ qua. */
 export function emitToUser(userId: string, event: string, payload: unknown) {
@@ -109,6 +121,14 @@ async function onConnection(socket: Socket<any, any, any, SocketData>) {
     notifyPresence(userId, false);
     void broadcastPresence(userId, false);
   });
+
+  for (const listener of connectionListeners) {
+    try {
+      listener(socket, userId);
+    } catch (err) {
+      console.error("[socket] connection listener lỗi:", err);
+    }
+  }
 }
 
 /** Báo online/offline cho những người đang có quyền chat với người này (match hoặc bạn bè, không chặn). */

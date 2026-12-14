@@ -304,6 +304,76 @@ describe("Kết thúc từ bên ngoài", () => {
     assert.equal((await a.client.post(`/calls/${call.id}/end`)).status, 200);
   });
 
+  it("máy đang gọi mất kết nối, máy khác của người đó vẫn mở app: vẫn kết thúc DISCONNECTED", async () => {
+    const { a, b, la, lb } = await matchedPair();
+    const lb2 = await listen(b); // máy thứ hai của B, không vào phòng
+    const { call } = await startCall(a, b);
+    await waitEvent(lb, "call:incoming");
+    assert.equal((await b.client.post(`/calls/${call.id}/accept`)).status, 200);
+    lb.socket.emit("call:join", { callId: call.id });
+    await sleep(150);
+
+    lb.socket.disconnect();
+    const evt = await waitEvent(la, "call:ended", 3000);
+    assert.equal(evt.call.endedReason, "DISCONNECTED");
+    assert.ok(lb2.socket.connected);
+    assert.deepEqual((await b.client.get("/calls/current")).body, { call: null });
+  });
+
+  it("máy đang gọi nối lại và gửi call:join kịp: cuộc gọi vẫn tiếp tục", async () => {
+    const { a, b, la, lb } = await matchedPair();
+    await listen(b); // máy thứ hai của B
+    const { call } = await startCall(a, b);
+    await waitEvent(lb, "call:incoming");
+    assert.equal((await b.client.post(`/calls/${call.id}/accept`)).status, 200);
+    lb.socket.emit("call:join", { callId: call.id });
+    await sleep(150);
+
+    lb.socket.disconnect();
+    await sleep(200);
+    const back = await listen(b);
+    back.socket.emit("call:join", { callId: call.id });
+    await sleep(900); // quá thời gian chờ 700ms tính từ lúc mất kết nối
+    assert.equal(got(la, "call:ended").length, 0);
+    assert.equal((await a.client.get("/calls/current")).body.call.status, "ACCEPTED");
+    assert.equal((await a.client.post(`/calls/${call.id}/end`)).status, 200);
+  });
+
+  it("máy đang gọi mất kết nối, một máy khác mở app nhưng không vào phòng: vẫn kết thúc", async () => {
+    const { a, b, la, lb } = await matchedPair();
+    const { call } = await startCall(a, b);
+    await waitEvent(lb, "call:incoming");
+    assert.equal((await b.client.post(`/calls/${call.id}/accept`)).status, 200);
+    lb.socket.emit("call:join", { callId: call.id });
+    await sleep(150);
+
+    lb.socket.disconnect(); // B offline hẳn
+    await sleep(200);
+    await listen(b); // B online lại trên máy khác, không gửi call:join
+    const evt = await waitEvent(la, "call:ended", 3000);
+    assert.equal(evt.call.endedReason, "DISCONNECTED");
+  });
+
+  it("call:join sai (người ngoài, cuộc gọi chưa nghe) bị bỏ qua", async () => {
+    const { a, b, la, lb } = await matchedPair();
+    const stranger = await registerUser(server.url, { name: "Người Ngoài" });
+    const ls = await listen(stranger);
+    const { call } = await startCall(a, b);
+    await waitEvent(lb, "call:incoming");
+    lb.socket.emit("call:join", { callId: call.id }); // còn RINGING: không ghi nhận
+    ls.socket.emit("call:join", { callId: call.id }); // không phải người trong cuộc gọi
+    lb.socket.emit("call:join", { callId: 42 });
+    await sleep(150);
+    assert.equal((await b.client.post(`/calls/${call.id}/accept`)).status, 200);
+
+    // Chưa có call:join hợp lệ: B còn máy khác online thì không kết thúc (xét theo tài khoản như app bản cũ).
+    await listen(b);
+    lb.socket.disconnect();
+    await sleep(900);
+    assert.equal(got(la, "call:ended").length, 0);
+    assert.equal((await a.client.post(`/calls/${call.id}/end`)).status, 200);
+  });
+
   it("đang gọi thì một bên chặn: cả hai nhận call:ended BLOCKED", async () => {
     const { a, b, la, lb } = await matchedPair();
     const { call } = await startCall(a, b);
