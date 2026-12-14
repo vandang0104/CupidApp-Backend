@@ -81,6 +81,9 @@ Payload luôn là `{ "call": { ... } }` (cùng kiểu `call` ở trên, `peer` n
 
 Khi socket **mất kết nối rồi nối lại**: gọi `GET /calls/current` để biết cuộc gọi còn không (có thể đã lỡ sự kiện lúc mất mạng).
 
+**App gửi lên (thêm 14/12/2026):** `call:join` với `{ "callId": "<id>" }`, gửi ngay khi vào phòng UIKit **và gửi lại mỗi lần socket nối lại**
+trong lúc còn ở phòng. Server nhớ socket này là "thiết bị đang gọi". Server bỏ qua im lặng nếu cuộc gọi chưa `ACCEPTED` hoặc mình không phải người trong cuộc gọi.
+
 ## Push FCM (data-only)
 
 Sửa ngày 11/12/2026. Push cuộc gọi là **data-only**: không có phần `notification`, chỉ có `data` (mọi giá trị là chuỗi) và `android.priority = "high"`.
@@ -155,13 +158,17 @@ thông báo / màn gọi, tự chọn kênh, tự bật và tắt chuông. (Push
 ### Mất mạng
 
 ```
- Đang RINGING hoặc ACCEPTED, máy của B mất hết kết nối socket
+ Đang ACCEPTED, máy B đã gửi call:join; socket của máy đó ngắt (kể cả khi B còn máy khác đang mở app)
    ─▶ backend chờ 15 giây
-        B nối lại kịp  ─▶ không có gì xảy ra (B nên gọi GET /calls/current để đồng bộ)
-        B không nối lại ─▶ call ENDED (DISCONNECTED) ─▶ A nhận call:ended → thoát phòng, toast "Mất kết nối"
+        máy đó nối lại và gửi lại call:join kịp ─▶ không có gì xảy ra
+        không                                   ─▶ call ENDED (DISCONNECTED) ─▶ A nhận call:ended → thoát phòng, toast "Mất kết nối"
+
+ Chưa có call:join (đang RINGING, hoặc app bản cũ): xét theo tài khoản như trước
+   ─▶ B mất HẾT kết nối socket thì chờ 15 giây; B có lại bất kỳ kết nối nào thì dừng chờ
 ```
 
 Lưu ý: trong phòng UIKit, hình và tiếng không đi qua socket của backend. Nếu socket của app bị ngắt khi đang nói chuyện (vd app bị đẩy xuống nền lâu), sau 15 giây backend sẽ kết thúc cuộc gọi. Giữ socket sống trong suốt cuộc gọi.
+Đã gửi `call:join` thì một máy khác của B mở app **không** giữ được cuộc gọi: chỉ chính socket mới gửi lại `call:join` mới dừng đếm giờ (giống Messenger: cuộc gọi gắn với thiết bị đã nghe máy).
 
 ### Bị chặn / bị khóa giữa cuộc gọi
 
